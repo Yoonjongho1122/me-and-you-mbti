@@ -23,6 +23,15 @@ void main() {
       expect(state.recordCompatView('r1'), isTrue);
     });
 
+    test('이미 본 궁합은 다음 날에도 개수 없이 다시 볼 수 있다', () {
+      state.recordCompatView('r1');
+      now = DateTime(2026, 12, 22, 9);
+      expect(state.recordCompatView('r1'), isTrue);
+      expect(state.compatLeftToday, 1);
+      expect(state.hasSeenCompat('r1'), isTrue);
+      expect(state.hasSeenCompat('r2'), isFalse);
+    });
+
     test('다음 날이 되면 다시 1개', () {
       state.recordCompatView('r1');
       now = DateTime(2026, 12, 22, 0, 1);

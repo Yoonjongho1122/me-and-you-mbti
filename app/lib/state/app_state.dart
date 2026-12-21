@@ -37,8 +37,11 @@ class AppState extends ChangeNotifier {
   String myMbti = 'ENFP';
   bool _isPremium = false;
 
-  /// 오늘 궁합을 본 관계 id. 같은 관계를 다시 보는 건 개수를 더 쓰지 않는다.
+  /// 오늘 새로 궁합을 연 관계 id (하루 한도 계산용).
   final Set<String> _compatViewedToday = {};
+
+  /// 한 번이라도 궁합을 본 관계 id. 이미 본 결과는 언제든 다시 볼 수 있다.
+  final Set<String> _compatSeen = {};
   String _compatDay = '';
 
   int _consultsThisMonth = 0;
@@ -75,6 +78,8 @@ class AppState extends ChangeNotifier {
 
   // ---- 궁합 보기 횟수 ----
 
+  bool hasSeenCompat(String relationId) => _compatSeen.contains(relationId);
+
   int get compatPerDay =>
       _isPremium ? Limits.premiumCompatPerDay : Limits.freeCompatPerDay;
 
@@ -85,14 +90,17 @@ class AppState extends ChangeNotifier {
 
   bool canViewCompat(String relationId) {
     _rollDay();
-    return _compatViewedToday.contains(relationId) ||
+    return _compatSeen.contains(relationId) ||
         _compatViewedToday.length < compatPerDay;
   }
 
   /// 궁합을 열 때 부른다. 오늘 한도를 넘으면 false.
   bool recordCompatView(String relationId) {
     if (!canViewCompat(relationId)) return false;
-    if (_compatViewedToday.add(relationId)) notifyListeners();
+    if (_compatSeen.add(relationId)) {
+      _compatViewedToday.add(relationId);
+      notifyListeners();
+    }
     return true;
   }
 
