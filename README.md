@@ -20,7 +20,8 @@
 ## 로컬 실행
 
 ```bash
-# backend
+# backend (Docker 필요: 로컬 MySQL을 compose.yaml로 자동 실행)
+export JWT_SECRET=$(openssl rand -base64 48)
 cd backend && ./gradlew bootRun
 
 # app
