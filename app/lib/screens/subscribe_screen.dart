@@ -117,7 +117,7 @@ class _PlanCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-              if (highlighted) const PremiumBadge(),
+              if (highlighted) const PremiumBadge(label: '추천'),
             ],
           ),
           for (final (label, value) in rows) ...[

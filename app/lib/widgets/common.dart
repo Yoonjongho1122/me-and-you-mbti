@@ -37,11 +37,12 @@ class SoftCard extends StatelessWidget {
   }
 }
 
-/// "프리미엄" 작은 표시.
+/// "프리미엄" 같은 작은 표시.
 class PremiumBadge extends StatelessWidget {
-  const PremiumBadge({super.key, this.inverted = false});
+  const PremiumBadge({super.key, this.inverted = false, this.label = '프리미엄'});
 
   final bool inverted;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +53,7 @@ class PremiumBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
-        '프리미엄',
+        label,
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,

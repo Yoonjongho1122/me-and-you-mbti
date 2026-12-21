@@ -64,6 +64,10 @@ ThemeData buildTheme() {
         borderRadius: BorderRadius.circular(16),
         borderSide: const BorderSide(color: AppColors.fieldBorder),
       ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
         borderSide: const BorderSide(color: AppColors.primary, width: 2),
