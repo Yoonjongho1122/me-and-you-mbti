@@ -34,11 +34,7 @@ public class TokenService {
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
-    public TokenService(JwtEncoder jwtEncoder, JwtProperties props, RefreshTokenRepository refreshTokens) {
-        this(jwtEncoder, props, refreshTokens, Clock.systemUTC());
-    }
-
-    TokenService(JwtEncoder jwtEncoder, JwtProperties props, RefreshTokenRepository refreshTokens, Clock clock) {
+    public TokenService(JwtEncoder jwtEncoder, JwtProperties props, RefreshTokenRepository refreshTokens, Clock clock) {
         this.jwtEncoder = jwtEncoder;
         this.props = props;
         this.refreshTokens = refreshTokens;
