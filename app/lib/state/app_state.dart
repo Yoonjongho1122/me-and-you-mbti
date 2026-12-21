@@ -34,8 +34,17 @@ class AppState extends ChangeNotifier {
   final List<Relationship> _relations;
   int _nextId = 100;
 
-  String myMbti = 'ENFP';
+  String _myMbti = 'ENFP';
   bool _isPremium = false;
+
+  String get myMbti => _myMbti;
+
+  void setMyMbti(String value) {
+    if (!isValidMbti(value)) throw ArgumentError('MBTI는 4글자여야 해요: $value');
+    if (_myMbti == value) return;
+    _myMbti = value;
+    notifyListeners();
+  }
 
   /// 오늘 새로 궁합을 연 관계 id (하루 한도 계산용).
   final Set<String> _compatViewedToday = {};
@@ -153,6 +162,11 @@ class AppScope extends InheritedNotifier<AppState> {
   const AppScope({super.key, required AppState state, required super.child})
       : super(notifier: state);
 
+  /// build에서 쓴다. 상태가 바뀌면 다시 그린다.
   static AppState of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
+
+  /// 버튼 콜백 같은 build 밖에서 쓴다. 구독하지 않는다.
+  static AppState read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
 }
