@@ -1,0 +1,31 @@
+# ===== 비밀값: 절대 커밋하지 않는다 =====
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.jks
+*.keystore
+application-local.yml
+application-secret.yml
+backend/src/main/resources/application-local.properties
+# Flutter 앱 서명·Firebase 설정
+app/android/key.properties
+app/android/app/google-services.json
+app/ios/Runner/GoogleService-Info.plist
+
+# ===== OS / 에디터 =====
+.DS_Store
+.idea/
+*.iml
+.vscode/
+
+# ===== backend (Gradle) =====
+backend/.gradle/
+backend/build/
+backend/out/
+backend/bin/
+
+# ===== app (Flutter) — 세부 항목은 app/.gitignore =====
+app/build/
+app/.dart_tool/
