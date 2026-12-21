@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -30,6 +31,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .map(f -> f.getDefaultMessage())
                 .orElse("입력값을 확인해 주세요");
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail);
+        pd.setProperty("code", "INVALID_INPUT");
+        return ResponseEntity.badRequest().body(pd);
+    }
+
+    /** JSON이 깨졌거나 enum 값이 틀린 경우 (예: type이 LOVE/FRIEND/WORK가 아님). */
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(
+            HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "요청 형식을 확인해 주세요");
         pd.setProperty("code", "INVALID_INPUT");
         return ResponseEntity.badRequest().body(pd);
     }
