@@ -17,7 +17,8 @@ class Limits {
 class AppState extends ChangeNotifier {
   AppState({DateTime Function()? clock, List<Relationship>? relations})
       : _clock = clock ?? DateTime.now,
-        _relations = relations ?? [];
+        // const 리스트가 들어와도 추가할 수 있게 복사한다.
+        _relations = [...?relations];
 
   /// 화면 확인용 예시 관계 3개.
   factory AppState.withSamples({DateTime Function()? clock}) => AppState(
