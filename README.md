@@ -47,7 +47,28 @@ read -rs GEMINI_API_KEY && export GEMINI_API_KEY   # 엔터 → 키 붙여넣기
 cd app && flutter run
 # 다른 주소: flutter run --dart-define=API_URL=https://...
 
-# 프리미엄 켜기·끄기 (결제가 생기기 전 개발용. 서버가 켜져 있을 때)
+# 프리미엄 켜기·끄기 (결제 없이 개발할 때. 서버가 켜져 있을 때)
 backend/scripts/dev-premium.sh 가입한이메일
 backend/scripts/dev-premium.sh 가입한이메일 off
 ```
+
+## 결제 시험 (RevenueCat Test Store)
+
+애플·구글 개발자 계정 없이 가짜 결제로 전체 흐름을 볼 수 있다.
+
+1. RevenueCat 프로젝트에 권한(entitlement) `premium`과 월 구독 상품을 만들고, 기본(current) offering의 monthly 패키지에 넣는다.
+2. 서버: `sk_`로 시작하는 비밀 키를 환경변수로만 넣는다.
+
+```bash
+read -rs REVENUECAT_API_KEY && export REVENUECAT_API_KEY   # 엔터 → 키 붙여넣기 → 엔터
+export REVENUECAT_ALLOW_TEST_STORE=true                    # 가짜 결제 인정. 배포 서버에서는 켜지 않는다
+```
+
+3. 앱: Test Store 공개 키를 넣고 디버그로 실행한다. 출시 빌드에 이 키를 넣으면 SDK가 앱을 종료한다.
+
+```bash
+cd app && flutter run --dart-define=REVENUECAT_KEY=공개키
+```
+
+로컬 서버는 알림(웹훅)을 받을 수 없지만, 앱이 구매 직후 `/subscription/sync`를 부르므로 프리미엄은 바로 켜진다.
+배포한 뒤에는 알림 서명을 켜고 서명 키를 `REVENUECAT_WEBHOOK_SECRET`에 넣는다.

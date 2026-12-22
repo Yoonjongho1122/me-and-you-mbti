@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../api/api_client.dart';
+import '../billing/billing.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// 5. 구독 화면. 결제는 아직 없다(7주차에 RevenueCat 연결).
-/// 개발 중에는 backend/scripts/dev-premium.sh로 프리미엄을 켠다.
-class SubscribeScreen extends StatelessWidget {
+/// 5. 구독 화면. 결제는 스토어가, 프리미엄 여부는 서버가 정한다.
+class SubscribeScreen extends StatefulWidget {
   const SubscribeScreen({super.key, this.showBack = false});
 
   /// 다른 화면에서 push로 열었을 때만 뒤로 버튼을 보인다.
@@ -18,11 +19,54 @@ class SubscribeScreen extends StatelessWidget {
   static Future<void> open(BuildContext context) => Navigator.of(context).push(route());
 
   @override
+  State<SubscribeScreen> createState() => _SubscribeScreenState();
+}
+
+class _SubscribeScreenState extends State<SubscribeScreen> {
+  /// 스토어 가격을 받기 전이나 못 받았을 때 보여준다.
+  String _price = '1,900원';
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPrice();
+  }
+
+  Future<void> _loadPrice() async {
+    final price = await AppScope.read(context).monthlyPrice();
+    if (price != null && mounted) setState(() => _price = price);
+  }
+
+  Future<void> _buy(AppState state) => _run(() async => await state.subscribe() ? '프리미엄이 켜졌어요' : null);
+
+  Future<void> _restore(AppState state) =>
+      _run(() async => await state.restorePurchase() ? '구독을 복원했어요' : '복원할 구독이 없어요');
+
+  /// 결제창이 두 번 뜨지 않게 한 번에 하나만 하고, 결과를 알려준다.
+  Future<void> _run(Future<String?> Function() action) async {
+    if (_busy) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    String? message;
+    try {
+      message = await action();
+    } on BillingException catch (e) {
+      message = e.message;
+    } on ApiException catch (e) {
+      message = e.message;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (message != null) messenger.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     return Scaffold(
       appBar: AppBar(
-        automaticallyImplyLeading: showBack,
+        automaticallyImplyLeading: widget.showBack,
         title: const Text('프리미엄', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       ),
       body: ListView(
@@ -33,7 +77,7 @@ class SubscribeScreen extends StatelessWidget {
             style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, height: 1.3),
           ),
           const SizedBox(height: 8),
-          const Text('월 1,900원', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+          Text('월 $_price', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
           const SizedBox(height: 18),
           const IntrinsicHeight(
             child: Row(
@@ -68,10 +112,8 @@ class SubscribeScreen extends StatelessWidget {
             )
           else
             FilledButton(
-              onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('결제는 아직 준비 중이에요')),
-              ),
-              child: const Text('월 1,900원으로 시작하기'),
+              onPressed: _busy ? null : () => _buy(state),
+              child: Text(_busy ? '확인하는 중…' : '월 $_price에 시작하기'),
             ),
           const SizedBox(height: 8),
           const Text(
@@ -82,7 +124,7 @@ class SubscribeScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              TextButton(onPressed: () {}, child: const Text('구매 복원')),
+              TextButton(onPressed: _busy ? null : () => _restore(state), child: const Text('구매 복원')),
               TextButton(onPressed: () {}, child: const Text('이용약관')),
               TextButton(onPressed: () {}, child: const Text('개인정보 처리방침')),
             ],
