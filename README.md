@@ -12,7 +12,7 @@
 
 ### backend 패키지
 
-기능(`auth`, `member`, `relationship`, `compatibility`)으로 먼저 나누고, 그 안을 역할로 나눈다.
+기능(`auth`, `member`, `relationship`, `compatibility`, `consult`)으로 먼저 나누고, 그 안을 역할로 나눈다.
 
 | 하위 패키지 | 역할 |
 |---|---|
@@ -21,6 +21,7 @@
 | `repository` | DB 접근 |
 | `domain` | 엔티티, enum, 계산 규칙 |
 | `dto` | 요청·응답 형식 |
+| `client` | 외부 API 호출 (`consult`의 Gemini) |
 
 공통 오류 처리는 `common`, 설정은 `config`에 둔다.
 
@@ -37,6 +38,10 @@
 # backend (Docker 필요: 로컬 MySQL을 compose.yaml로 자동 실행)
 export JWT_SECRET=$(openssl rand -base64 48)
 cd backend && ./gradlew bootRun
+
+# 진짜 AI 답변을 쓰려면 bootRun 전에 (안 하면 가짜 답변, 키는 파일이나 커밋에 넣지 않는다)
+export LLM_PROVIDER=gemini
+read -rs GEMINI_API_KEY && export GEMINI_API_KEY   # 엔터 → 키 붙여넣기 → 엔터
 
 # app
 cd app && flutter run

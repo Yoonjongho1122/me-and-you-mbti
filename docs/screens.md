@@ -55,6 +55,17 @@
 | `GET /api/v1/compatibility/usage` | 오늘 한도, 쓴 횟수, 남은 횟수 |
 | `GET /api/v1/relationships` | 이미 본 관계에는 `compatibility`(점수, 등급)가 들어 있고, 안 본 관계는 `null` |
 
+## AI 상담 규칙
+
+- 프리미엄은 횟수 제한 없이 쓴다. 무료는 403 `PREMIUM_REQUIRED`.
+- 상황은 1~1000자. 답변은 상황 정리, 상대 입장, 추천 행동, 답장 3개다.
+- 상담 내용은 서버에 저장하지 않고, 상대 별명은 AI에 보내지 않는다.
+- Gemini 무료 등급은 입력이 제품 개선에 쓰이므로 개발용 예시 문장만 넣는다. 출시 때 유료로 바꾼다.
+
+| API | 내용 |
+|---|---|
+| `POST /api/v1/relationships/{id}/consultations` | 상담 받기. AI가 실패하면 503 `AI_UNAVAILABLE`, 안전 정책에 걸리면 422 `CONSULT_BLOCKED` |
+
 ## 아직 정할 것
 
 - 홈의 "변경"(내 MBTI 수정) 화면
