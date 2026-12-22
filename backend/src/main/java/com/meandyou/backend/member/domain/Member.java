@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -34,6 +35,14 @@ public class Member {
     @Column(name = "premium_until")
     private Instant premiumUntil;
 
+    /** 결제 서비스에서 이 회원을 가리키는 ID. 이메일과 회원 번호를 밖으로 내보내지 않으려고 따로 둔다. */
+    @Column(name = "app_user_id", nullable = false, updatable = false, unique = true, length = 36)
+    private String appUserId;
+
+    /** 구독 상태를 마지막으로 조회한 시각. */
+    @Column(name = "premium_synced_at")
+    private Instant premiumSyncedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -50,6 +59,7 @@ public class Member {
         this.passwordHash = passwordHash;
         this.nickname = nickname;
         this.mbti = mbti;
+        this.appUserId = UUID.randomUUID().toString();
     }
 
     public void changeMbti(String mbti) {
@@ -78,6 +88,14 @@ public class Member {
 
     public String getMbti() {
         return mbti;
+    }
+
+    public Instant getPremiumUntil() {
+        return premiumUntil;
+    }
+
+    public String getAppUserId() {
+        return appUserId;
     }
 
     public Instant getCreatedAt() {
