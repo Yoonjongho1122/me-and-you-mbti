@@ -231,6 +231,38 @@ class _RelationCardState extends State<_RelationCard> {
     if (mounted) setState(() => _opening = false);
   }
 
+  void _edit() => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => RelationFormScreen(relation: widget.relation)),
+      );
+
+  Future<void> _delete() async {
+    final state = AppScope.read(context);
+    // 지우고 나면 이 카드가 사라지므로 미리 잡아둔다.
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text("'${widget.relation.nickname}' 관계를 삭제할까요?"),
+        content: const Text('되돌릴 수 없어요. 오늘 쓴 궁합 횟수도 돌아오지 않아요.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('취소')),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppColors.pinkText),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await state.deleteRelation(widget.relation);
+      messenger.showSnackBar(const SnackBar(content: Text('삭제했어요')));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   static const _tints = {
     RelationType.love: AppColors.pinkLight,
     RelationType.friend: AppColors.mintLight,
@@ -252,7 +284,7 @@ class _RelationCardState extends State<_RelationCard> {
         borderRadius: BorderRadius.circular(20),
         onTap: _open,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.fromLTRB(16, 14, 4, 14),
           child: Row(
             children: [
               CircleAvatar(
@@ -300,6 +332,15 @@ class _RelationCardState extends State<_RelationCard> {
                   '궁합 보기',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.primaryText),
                 ),
+              PopupMenuButton<VoidCallback>(
+                tooltip: '${relation.nickname} 메뉴',
+                icon: const Icon(Icons.more_vert, size: 20, color: AppColors.muted),
+                onSelected: (action) => action(),
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: _edit, child: const Text('수정')),
+                  PopupMenuItem(value: _delete, child: const Text('삭제')),
+                ],
+              ),
             ],
           ),
         ),

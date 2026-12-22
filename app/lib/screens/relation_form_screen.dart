@@ -8,9 +8,12 @@ import '../widgets/common.dart';
 import '../widgets/mbti_picker.dart';
 import 'compat_screen.dart';
 
-/// 2. 관계 등록 화면.
+/// 2. 관계 등록 화면. relation을 주면 그 관계를 수정한다.
 class RelationFormScreen extends StatefulWidget {
-  const RelationFormScreen({super.key});
+  const RelationFormScreen({super.key, this.relation});
+
+  /// 수정할 관계. 새로 등록할 때는 null.
+  final Relationship? relation;
 
   @override
   State<RelationFormScreen> createState() => _RelationFormScreenState();
@@ -19,9 +22,9 @@ class RelationFormScreen extends StatefulWidget {
 class _RelationFormScreenState extends State<RelationFormScreen> {
   static const maxNicknameLength = 10;
 
-  final _nickname = TextEditingController();
-  RelationType _type = RelationType.love;
-  String _mbti = 'ISFJ';
+  late final _nickname = TextEditingController(text: widget.relation?.nickname);
+  late RelationType _type = widget.relation?.type ?? RelationType.love;
+  late String _mbti = widget.relation?.mbti ?? 'ISFJ';
 
   bool _saving = false;
 
@@ -41,8 +44,14 @@ class _RelationFormScreenState extends State<RelationFormScreen> {
 
   Future<void> _save() async {
     final state = AppScope.read(context);
+    final editing = widget.relation;
     setState(() => _saving = true);
     try {
+      if (editing != null) {
+        await state.updateRelation(editing, nickname: _nickname.text, type: _type, mbti: _mbti);
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
       final r = await state.addRelation(nickname: _nickname.text, type: _type, mbti: _mbti);
       // 저장된 뒤에는 궁합을 못 열어도 이 화면을 닫는다. 남겨두면 같은 관계를 또 저장하게 된다.
       if (mounted) await CompatScreen.open(context, r, replace: true);
@@ -55,8 +64,9 @@ class _RelationFormScreenState extends State<RelationFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final editing = widget.relation;
     return Scaffold(
-      appBar: AppBar(title: const Text('관계 추가')),
+      appBar: AppBar(title: Text(editing == null ? '관계 추가' : '관계 수정')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
@@ -109,10 +119,21 @@ class _RelationFormScreenState extends State<RelationFormScreen> {
               ],
             ),
           ),
+          if (editing != null && editing.mbti != _mbti) ...[
+            const SizedBox(height: 12),
+            const Text(
+              'MBTI를 바꾸면 궁합을 새로 봐야 해요. 처음 보는 조합은 오늘 횟수를 1개 써요.',
+              style: TextStyle(fontSize: 13, height: 1.5, color: AppColors.muted),
+            ),
+          ],
           const SizedBox(height: 20),
           FilledButton(
             onPressed: _canSave ? _save : null,
-            child: Text(_saving ? '저장하는 중…' : '저장하고 궁합 보기'),
+            child: Text(_saving
+                ? '저장하는 중…'
+                : editing == null
+                    ? '저장하고 궁합 보기'
+                    : '저장'),
           ),
         ],
       ),

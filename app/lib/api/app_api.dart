@@ -50,6 +50,20 @@ class AppApi {
         'mbti': mbti,
       }));
 
+  Future<Relationship> updateRelationship(
+    int id, {
+    required String nickname,
+    required RelationType type,
+    required String mbti,
+  }) async =>
+      Relationship.fromJson(await client.send('PUT', '/api/v1/relationships/$id', body: {
+        'nickname': nickname,
+        'type': type.code,
+        'mbti': mbti,
+      }));
+
+  Future<void> deleteRelationship(int id) => client.send('DELETE', '/api/v1/relationships/$id');
+
   Future<CompatUsage> compatUsage() async =>
       CompatUsage.fromJson(await client.send('GET', '/api/v1/compatibility/usage'));
 
