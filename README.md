@@ -10,6 +10,20 @@
 | `app/` | Flutter (iOS · Android) |
 | `backend/` | Spring Boot (Java 21) |
 
+### backend 패키지
+
+기능(`auth`, `member`, `relationship`, `compatibility`)으로 먼저 나누고, 그 안을 역할로 나눈다.
+
+| 하위 패키지 | 역할 |
+|---|---|
+| `controller` | HTTP 요청을 받아 서비스를 부른다. 로직은 두지 않는다 |
+| `service` | 업무 규칙과 트랜잭션 |
+| `repository` | DB 접근 |
+| `domain` | 엔티티, enum, 계산 규칙 |
+| `dto` | 요청·응답 형식 |
+
+공통 오류 처리는 `common`, 설정은 `config`에 둔다.
+
 ## 개발 규칙
 
 - 브랜치: `main` + `feat/*`
