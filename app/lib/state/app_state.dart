@@ -156,6 +156,39 @@ class AppState extends ChangeNotifier {
     return added;
   }
 
+  /// 상대 MBTI가 바뀌면 서버가 새 조합으로 보고, 안 봤으면 점수 없이 돌려준다.
+  Future<void> updateRelation(
+    Relationship relation, {
+    required String nickname,
+    required RelationType type,
+    required String mbti,
+  }) async {
+    final updated =
+        await _api.updateRelationship(relation.id, nickname: nickname.trim(), type: type, mbti: mbti);
+    _revision++;
+    _relations = [for (final r in _relations) r.id == updated.id ? updated : r];
+    notifyListeners();
+  }
+
+  Future<void> deleteRelation(Relationship relation) async {
+    try {
+      await _api.deleteRelationship(relation.id);
+    } on ApiException catch (e) {
+      // 다른 기기에서 이미 지웠으면 지워진 것으로 본다.
+      if (e.code != 'RELATIONSHIP_NOT_FOUND') rethrow;
+    }
+    _revision++;
+    _relations = [for (final r in _relations) if (r.id != relation.id) r];
+    notifyListeners();
+  }
+
+  Relationship? findRelation(int id) {
+    for (final r in _relations) {
+      if (r.id == id) return r;
+    }
+    return null;
+  }
+
   /// 궁합을 연다. 오늘 한도를 넘으면 code가 COMPAT_LIMIT_REACHED인 ApiException.
   Future<CompatResult> openCompat(Relationship relation) async {
     final result = await _api.openCompat(relation.id);
