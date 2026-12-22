@@ -55,20 +55,10 @@ void main() {
   });
 
   group('AI 상담', () {
-    test('무료는 상담 불가', () {
+    test('무료는 상담 불가, 프리미엄은 제한 없음', () {
       expect(state.canConsult, isFalse);
-      expect(state.useConsult(), isFalse);
-    });
-
-    test('프리미엄은 월 100회', () {
       state.setPremium(true);
-      for (var i = 0; i < 100; i++) {
-        expect(state.useConsult(), isTrue);
-      }
-      expect(state.useConsult(), isFalse);
-
-      now = DateTime(2027, 1, 1);
-      expect(state.consultLeftThisMonth, 100);
+      expect(state.canConsult, isTrue);
     });
   });
 

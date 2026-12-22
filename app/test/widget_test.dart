@@ -72,7 +72,7 @@ void main() {
 
     state.setPremium(true);
     await tester.pumpAndSettle();
-    expect(find.text('이번 달 100회 남음'), findsOneWidget);
+    expect(find.text('무제한'), findsOneWidget);
 
     await tester.tap(find.text('썸남 · ISFJ'));
     await tester.pumpAndSettle();
@@ -80,6 +80,5 @@ void main() {
     await tester.tap(find.byTooltip('보내기'));
     await tester.pumpAndSettle();
     expect(find.text('답장 추천'), findsOneWidget);
-    expect(find.text('이번 달 99회 남음'), findsOneWidget);
   });
 }

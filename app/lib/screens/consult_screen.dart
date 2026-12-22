@@ -35,13 +35,7 @@ class _ConsultScreenState extends State<ConsultScreen> {
 
   void _send(AppState state) {
     final text = _input.text.trim();
-    if (text.isEmpty || _relation == null) return;
-    if (!state.useConsult()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('이번 달 상담 횟수를 다 썼어요')),
-      );
-      return;
-    }
+    if (text.isEmpty || _relation == null || !state.canConsult) return;
     setState(() {
       _turns.add(_Turn(question: text, answer: _Answer.sample()));
       _input.clear();
@@ -52,7 +46,7 @@ class _ConsultScreenState extends State<ConsultScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final r = _relation;
-    final locked = !state.isPremium;
+    final locked = !state.canConsult;
 
     return Scaffold(
       appBar: AppBar(
@@ -79,7 +73,7 @@ class _ConsultScreenState extends State<ConsultScreen> {
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Text(
-                  locked ? '프리미엄 전용' : '이번 달 ${state.consultLeftThisMonth}회 남음',
+                  locked ? '프리미엄 전용' : '무제한',
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.mintText),
                 ),
               ),

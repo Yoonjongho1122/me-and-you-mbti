@@ -5,11 +5,10 @@ import '../models/relationship.dart';
 
 /// 요금 규칙 (docs/screens.md, 12/21 결정)
 /// - 궁합 보기: 무료 하루 1개, 프리미엄 하루 20개
-/// - AI 상담: 프리미엄만, 월 100회
+/// - AI 상담: 프리미엄만, 횟수 제한 없음
 class Limits {
   static const freeCompatPerDay = 1;
   static const premiumCompatPerDay = 20;
-  static const premiumConsultPerMonth = 100;
 }
 
 /// 서버가 생기기 전까지 쓰는 메모리 상태.
@@ -52,9 +51,6 @@ class AppState extends ChangeNotifier {
   /// 한 번이라도 궁합을 본 관계 id. 이미 본 결과는 언제든 다시 볼 수 있다.
   final Set<String> _compatSeen = {};
   String _compatDay = '';
-
-  int _consultsThisMonth = 0;
-  String _consultMonth = '';
 
   List<Relationship> get relations => List.unmodifiable(_relations);
   bool get isPremium => _isPremium;
@@ -113,22 +109,10 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  // ---- AI 상담 횟수 ----
+  // ---- AI 상담 ----
 
-  int get consultLeftThisMonth {
-    if (!_isPremium) return 0;
-    _rollMonth();
-    return Limits.premiumConsultPerMonth - _consultsThisMonth;
-  }
-
-  bool get canConsult => consultLeftThisMonth > 0;
-
-  bool useConsult() {
-    if (!canConsult) return false;
-    _consultsThisMonth++;
-    notifyListeners();
-    return true;
-  }
+  /// 프리미엄이면 횟수 제한 없이 쓸 수 있다.
+  bool get canConsult => _isPremium;
 
   // ---- 구독 (지금은 가짜. 7주차에 RevenueCat으로 바꾼다) ----
 
@@ -144,15 +128,6 @@ class AppState extends ChangeNotifier {
     if (key != _compatDay) {
       _compatDay = key;
       _compatViewedToday.clear();
-    }
-  }
-
-  void _rollMonth() {
-    final now = _clock();
-    final key = '${now.year}-${now.month}';
-    if (key != _consultMonth) {
-      _consultMonth = key;
-      _consultsThisMonth = 0;
     }
   }
 }
