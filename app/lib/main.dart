@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'api/api_client.dart';
 import 'api/app_api.dart';
 import 'api/token_store.dart';
+import 'billing/billing.dart';
+import 'billing/revenuecat_billing.dart';
 import 'screens/auth_screen.dart';
 import 'screens/consult_screen.dart';
 import 'screens/home_screen.dart';
@@ -21,10 +23,17 @@ String get apiUrl {
   return defaultTargetPlatform == TargetPlatform.android ? 'http://10.0.2.2:8090' : 'http://localhost:8090';
 }
 
+/// RevenueCat 공개 키. flutter run --dart-define=REVENUECAT_KEY=... 로 넣는다. 없으면 결제가 꺼진다.
+/// Test Store 키는 디버그 빌드에서만 쓴다. 출시 빌드에 넣으면 SDK가 앱을 일부러 종료한다.
+Billing _billing() {
+  const key = String.fromEnvironment('REVENUECAT_KEY');
+  return key.isEmpty ? const NoBilling() : RevenueCatBilling(key);
+}
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final client = ApiClient(baseUrl: apiUrl, store: const SecureTokenStore());
-  final state = AppState(AppApi(client));
+  final state = AppState(AppApi(client), billing: _billing());
   unawaited(state.start());
   runApp(MeAndYouApp(state: state));
 }

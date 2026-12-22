@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../api/api_client.dart';
 import '../api/app_api.dart';
+import '../billing/billing.dart';
 import '../models/compatibility.dart';
 import '../models/consultation.dart';
 import '../models/member.dart';
@@ -25,12 +26,13 @@ enum SessionStatus {
 
 /// 서버에서 받은 내 정보, 관계, 궁합 횟수를 들고 화면에 알린다.
 class AppState extends ChangeNotifier {
-  AppState(this._api) {
+  AppState(this._api, {this._billing = const NoBilling()}) {
     _api.client.onSessionExpired =
         () => _signOut(notice: const ApiException.sessionExpired().message);
   }
 
   final AppApi _api;
+  final Billing _billing;
 
   SessionStatus _status = SessionStatus.loading;
   String? _notice;
@@ -205,6 +207,40 @@ class AppState extends ChangeNotifier {
 
   Future<Consultation> consult(Relationship relation, String situation) =>
       _api.consult(relation.id, situation);
+
+  // ---- 구독 ----
+
+  Future<String?> monthlyPrice() async {
+    final me = _me;
+    return me == null ? null : _billing.monthlyPrice(me.appUserId);
+  }
+
+  /// 프리미엄이 켜지면 true, 사용자가 결제창을 닫으면 false.
+  Future<bool> subscribe() async {
+    if (!await _billing.buyMonthly(_me!.appUserId)) return false;
+    try {
+      await _syncPremium();
+    } on ApiException {
+      // 돈은 나갔는데 서버 확인만 실패했다. 아래에서 안내한다.
+    }
+    if (!isPremium) {
+      throw const BillingException('결제는 끝났는데 반영이 늦어지고 있어요. 잠시 뒤 구매 복원을 눌러 주세요');
+    }
+    return true;
+  }
+
+  /// 복원할 구독이 있으면 true.
+  Future<bool> restorePurchase() async {
+    await _billing.restore(_me!.appUserId);
+    await _syncPremium();
+    return isPremium;
+  }
+
+  Future<void> _syncPremium() async {
+    await _api.syncSubscription();
+    _revision++;
+    await refresh();
+  }
 }
 
 /// 위젯 트리 어디서나 AppScope.of(context)로 상태를 읽는다.

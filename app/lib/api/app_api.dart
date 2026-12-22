@@ -64,6 +64,9 @@ class AppApi {
 
   Future<void> deleteRelationship(int id) => client.send('DELETE', '/api/v1/relationships/$id');
 
+  /// 구매나 복원 직후 부른다. 서버가 결제 서비스에 물어보고 프리미엄을 맞춘다.
+  Future<void> syncSubscription() => client.send('POST', '/api/v1/subscription/sync');
+
   Future<CompatUsage> compatUsage() async =>
       CompatUsage.fromJson(await client.send('GET', '/api/v1/compatibility/usage'));
 
