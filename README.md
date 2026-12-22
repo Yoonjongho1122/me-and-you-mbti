@@ -56,19 +56,24 @@ backend/scripts/dev-premium.sh 가입한이메일 off
 
 애플·구글 개발자 계정 없이 가짜 결제로 전체 흐름을 볼 수 있다.
 
-1. RevenueCat 프로젝트에 권한(entitlement) `premium`과 월 구독 상품을 만들고, 기본(current) offering의 monthly 패키지에 넣는다.
-2. 서버: `sk_`로 시작하는 비밀 키를 환경변수로만 넣는다.
+1. RevenueCat 대시보드에서 준비한다.
+   - Product catalog → Products: Test Store에 1개월 구독 상품을 만든다. 만든 뒤에는 가격과 기간을 못 바꾼다.
+   - Product catalog → Entitlements: 이름이 정확히 `premium`인 권한을 만들고, **Attach로 위 상품을 연결한다.** 빠뜨리면 결제해도 프리미엄이 안 켜진다.
+   - Product catalog → Offerings: 기본(Default) offering에 Monthly 패키지를 넣고 위 상품을 연결한다.
+   - API keys: Test Store 공개 키를 확인하고, `+ New secret API key`로 서버용 비밀 키(`sk_`)를 만든다.
+2. 서버를 켠다. 비밀 키는 물어볼 때 붙여넣는다(화면에 안 보인다). Test Store 인정은 배포 서버에서 켜지 않는다.
 
 ```bash
-read -rs REVENUECAT_API_KEY && export REVENUECAT_API_KEY   # 엔터 → 키 붙여넣기 → 엔터
-export REVENUECAT_ALLOW_TEST_STORE=true                    # 가짜 결제 인정. 배포 서버에서는 켜지 않는다
+cd backend && read -rs "REVENUECAT_API_KEY?sk_ 키를 붙여넣고 엔터: " && export REVENUECAT_API_KEY REVENUECAT_ALLOW_TEST_STORE=true JWT_SECRET=$(openssl rand -base64 48) && ./gradlew bootRun
 ```
 
-3. 앱: Test Store 공개 키를 넣고 디버그로 실행한다. 출시 빌드에 이 키를 넣으면 SDK가 앱을 종료한다.
+3. 새 터미널에서 앱을 디버그로 켠다. 출시 빌드에 Test Store 키를 넣으면 SDK가 앱을 종료한다.
 
 ```bash
-cd app && flutter run --dart-define=REVENUECAT_KEY=공개키
+cd app && read -r "KEY?Test Store 공개 키를 붙여넣고 엔터: " && flutter run --dart-define=REVENUECAT_KEY=$KEY
 ```
+
+4. 가입하고 프리미엄 화면에서 구매한다. 가짜 결제 창에서 성공, 실패, 취소를 고를 수 있다.
 
 로컬 서버는 알림(웹훅)을 받을 수 없지만, 앱이 구매 직후 `/subscription/sync`를 부르므로 프리미엄은 바로 켜진다.
 배포한 뒤에는 알림 서명을 켜고 서명 키를 `REVENUECAT_WEBHOOK_SECRET`에 넣는다.
