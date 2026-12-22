@@ -30,6 +30,10 @@ public class Member {
     @Column(columnDefinition = "CHAR(4)")
     private String mbti;
 
+    /** 프리미엄이 끝나는 시각. null이면 무료. */
+    @Column(name = "premium_until")
+    private Instant premiumUntil;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -50,6 +54,10 @@ public class Member {
 
     public void changeMbti(String mbti) {
         this.mbti = mbti;
+    }
+
+    public boolean isPremium(Instant now) {
+        return premiumUntil != null && premiumUntil.isAfter(now);
     }
 
     public Long getId() {

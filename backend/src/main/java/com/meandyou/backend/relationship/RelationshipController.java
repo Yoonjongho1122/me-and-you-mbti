@@ -1,6 +1,8 @@
 package com.meandyou.backend.relationship;
 
-import com.meandyou.backend.common.ApiException;
+import com.meandyou.backend.compatibility.Compatibility;
+import com.meandyou.backend.compatibility.CompatibilityService;
+import com.meandyou.backend.compatibility.Tier;
 import com.meandyou.backend.member.Mbti;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -9,6 +11,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -32,9 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class RelationshipController {
 
     private final RelationshipRepository relationships;
+    private final CompatibilityService compatibility;
 
-    public RelationshipController(RelationshipRepository relationships) {
+    public RelationshipController(RelationshipRepository relationships, CompatibilityService compatibility) {
         this.relationships = relationships;
+        this.compatibility = compatibility;
     }
 
     public record RelationshipRequest(
@@ -50,18 +55,43 @@ public class RelationshipController {
             String mbti) {
     }
 
-    public record RelationshipResponse(Long id, String nickname, RelationType type, String mbti, Instant createdAt) {
-        static RelationshipResponse of(Relationship r) {
-            return new RelationshipResponse(r.getId(), r.getNickname(), r.getType(), r.getMbti(), r.getCreatedAt());
-        }
+    public record SeenCompatibility(int score, Tier tier) {
+    }
+
+    /** compatibility는 이미 본 궁합일 때만 채운다. 안 봤으면 null이라 앱이 "궁합 보기"를 보여준다. */
+    public record RelationshipResponse(
+            Long id,
+            String nickname,
+            RelationType type,
+            String mbti,
+            SeenCompatibility compatibility,
+            Instant createdAt) {
+    }
+
+    private List<RelationshipResponse> toResponses(Jwt jwt, List<Relationship> relations) {
+        Map<Long, Compatibility> seen = compatibility.seen(memberId(jwt), relations);
+        return relations.stream()
+                .map(r -> {
+                    Compatibility c = seen.get(r.getId());
+                    return new RelationshipResponse(
+                            r.getId(),
+                            r.getNickname(),
+                            r.getType(),
+                            r.getMbti(),
+                            c == null ? null : new SeenCompatibility(c.score(), c.tier()),
+                            r.getCreatedAt());
+                })
+                .toList();
+    }
+
+    private RelationshipResponse toResponse(Jwt jwt, Relationship r) {
+        return toResponses(jwt, List.of(r)).getFirst();
     }
 
     @GetMapping
     @Transactional(readOnly = true)
     public List<RelationshipResponse> list(@AuthenticationPrincipal Jwt jwt) {
-        return relationships.findAllByMemberIdOrderByIdAsc(memberId(jwt)).stream()
-                .map(RelationshipResponse::of)
-                .toList();
+        return toResponses(jwt, relationships.findAllByMemberIdOrderByIdAsc(memberId(jwt)));
     }
 
     @PostMapping
@@ -70,13 +100,13 @@ public class RelationshipController {
     public RelationshipResponse create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody RelationshipRequest req) {
         Relationship saved = relationships.saveAndFlush(
                 new Relationship(memberId(jwt), req.nickname().trim(), req.type(), req.mbti()));
-        return RelationshipResponse.of(saved);
+        return toResponse(jwt, saved);
     }
 
     @GetMapping("/{id}")
     @Transactional(readOnly = true)
     public RelationshipResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
-        return RelationshipResponse.of(load(jwt, id));
+        return toResponse(jwt, load(jwt, id));
     }
 
     @PutMapping("/{id}")
@@ -85,7 +115,7 @@ public class RelationshipController {
             @AuthenticationPrincipal Jwt jwt, @PathVariable Long id, @Valid @RequestBody RelationshipRequest req) {
         Relationship r = load(jwt, id);
         r.update(req.nickname().trim(), req.type(), req.mbti());
-        return RelationshipResponse.of(r);
+        return toResponse(jwt, r);
     }
 
     @DeleteMapping("/{id}")
@@ -97,7 +127,7 @@ public class RelationshipController {
 
     private Relationship load(Jwt jwt, Long id) {
         return relationships.findByIdAndMemberId(id, memberId(jwt))
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "RELATIONSHIP_NOT_FOUND", "관계를 찾을 수 없어요"));
+                .orElseThrow(Relationship::notFound);
     }
 
     private static Long memberId(Jwt jwt) {
