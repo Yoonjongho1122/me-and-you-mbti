@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../api/api_client.dart';
+import '../models/consultation.dart';
 import '../models/relationship.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -8,7 +10,7 @@ import '../widgets/common.dart';
 import 'subscribe_screen.dart';
 
 /// 4. AI 상담 화면. 프리미엄만 쓸 수 있다.
-/// 지금은 AI 대신 예시 답변을 보여준다 (6주차에 LLM 연결).
+/// 상담 내용은 서버에 저장하지 않아서 화면을 닫으면 사라진다.
 class ConsultScreen extends StatefulWidget {
   const ConsultScreen({super.key, this.relation, this.showBack = true});
 
@@ -21,9 +23,13 @@ class ConsultScreen extends StatefulWidget {
 }
 
 class _ConsultScreenState extends State<ConsultScreen> {
+  static const maxSituationLength = 1000;
+
   final _input = TextEditingController();
   final _turns = <_Turn>[];
   Relationship? _picked;
+  bool _waiting = false;
+  String? _error;
 
   Relationship? get _relation => widget.relation ?? _picked;
 
@@ -33,13 +39,27 @@ class _ConsultScreenState extends State<ConsultScreen> {
     super.dispose();
   }
 
-  void _send(AppState state) {
+  Future<void> _send(AppState state) async {
     final text = _input.text.trim();
-    if (text.isEmpty || _relation == null || !state.canConsult) return;
+    final relation = _relation;
+    if (text.isEmpty || relation == null || !state.canConsult || _waiting) return;
     setState(() {
-      _turns.add(_Turn(question: text, answer: _Answer.sample()));
-      _input.clear();
+      _waiting = true;
+      _error = null;
     });
+    try {
+      final answer = await state.consult(relation, text);
+      if (!mounted) return;
+      setState(() {
+        _turns.add(_Turn(question: text, answer: answer));
+        _input.clear();
+      });
+    } on ApiException catch (e) {
+      // 적은 내용은 그대로 두어 바로 다시 보낼 수 있게 한다.
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _waiting = false);
+    }
   }
 
   @override
@@ -125,6 +145,30 @@ class _ConsultScreenState extends State<ConsultScreen> {
                   _AnswerCard(answer: t.answer),
                   const SizedBox(height: 12),
                 ],
+                if (_waiting)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2.5)),
+                        SizedBox(width: 10),
+                        Text('답변을 만들고 있어요', style: TextStyle(fontSize: 14, color: AppColors.muted)),
+                      ],
+                    ),
+                  ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 14, color: AppColors.pinkText),
+                      ),
+                    ),
+                  ),
                 if (_turns.isNotEmpty)
                   const Text(
                     'MBTI는 참고용이에요. 상대의 마음을 단정하지 않아요.',
@@ -146,19 +190,23 @@ class _ConsultScreenState extends State<ConsultScreen> {
                   Expanded(
                     child: TextField(
                       controller: _input,
-                      enabled: !locked && r != null,
+                      enabled: !locked && r != null && !_waiting,
+                      maxLength: maxSituationLength,
+                      minLines: 1,
+                      maxLines: 4,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _send(state),
                       decoration: InputDecoration(
                         hintText: locked ? '프리미엄에서 쓸 수 있어요' : '지금 상황을 적어 주세요',
                         isDense: true,
+                        counterText: '',
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   IconButton.filled(
                     tooltip: '보내기',
-                    onPressed: locked || r == null ? null : () => _send(state),
+                    onPressed: locked || r == null || _waiting ? null : () => _send(state),
                     style: IconButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       minimumSize: const Size(48, 48),
@@ -179,39 +227,13 @@ class _Turn {
   const _Turn({required this.question, required this.answer});
 
   final String question;
-  final _Answer answer;
-}
-
-class _Answer {
-  const _Answer({
-    required this.summary,
-    required this.otherSide,
-    required this.action,
-    required this.replies,
-  });
-
-  /// AI 연결 전 예시 답변.
-  factory _Answer.sample() => const _Answer(
-        summary: '답장이 늦어져서 마음이 쓰이는 상황이에요.',
-        otherSide: '바쁘거나 답장을 고민하고 있을 수도 있어요. 한 가지 이유로 단정하긴 어려워요.',
-        action: '부담 없는 짧은 안부로 먼저 연락해 보세요.',
-        replies: [
-          '요즘 바쁘지? 시간 될 때 연락 줘',
-          '갑자기 생각나서! 오늘 하루 어땠어?',
-          '어제 얘기한 영화 봤어? 궁금해서 연락했어',
-        ],
-      );
-
-  final String summary;
-  final String otherSide;
-  final String action;
-  final List<String> replies;
+  final Consultation answer;
 }
 
 class _AnswerCard extends StatelessWidget {
   const _AnswerCard({required this.answer});
 
-  final _Answer answer;
+  final Consultation answer;
 
   @override
   Widget build(BuildContext context) {
@@ -231,8 +253,6 @@ class _AnswerCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('예시 답변 · AI 연결 전', style: TextStyle(fontSize: 11, color: AppColors.muted)),
-          const SizedBox(height: 8),
           section('상황 정리', answer.summary),
           section('상대 입장에서 보면', answer.otherSide),
           section('추천 행동', answer.action),

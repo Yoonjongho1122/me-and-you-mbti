@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../api/api_client.dart';
 import '../theme.dart';
+
+/// 서버 오류를 화면 아래에 잠깐 보여준다.
+void showApiError(BuildContext context, ApiException error) =>
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
 
 /// 둥근 배경 카드.
 class SoftCard extends StatelessWidget {

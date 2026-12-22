@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../api/api_client.dart';
 import '../models/relationship.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
+import '../widgets/common.dart';
 import '../widgets/mbti_picker.dart';
 import 'compat_screen.dart';
 
@@ -21,7 +23,9 @@ class _RelationFormScreenState extends State<RelationFormScreen> {
   RelationType _type = RelationType.love;
   String _mbti = 'ISFJ';
 
-  bool get _canSave => _nickname.text.trim().isNotEmpty;
+  bool _saving = false;
+
+  bool get _canSave => !_saving && _nickname.text.trim().isNotEmpty;
 
   @override
   void initState() {
@@ -37,8 +41,16 @@ class _RelationFormScreenState extends State<RelationFormScreen> {
 
   Future<void> _save() async {
     final state = AppScope.read(context);
-    final r = state.addRelation(nickname: _nickname.text, type: _type, mbti: _mbti);
-    await CompatScreen.open(context, r, replace: true);
+    setState(() => _saving = true);
+    try {
+      final r = await state.addRelation(nickname: _nickname.text, type: _type, mbti: _mbti);
+      // 저장된 뒤에는 궁합을 못 열어도 이 화면을 닫는다. 남겨두면 같은 관계를 또 저장하게 된다.
+      if (mounted) await CompatScreen.open(context, r, replace: true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showApiError(context, e);
+    }
   }
 
   @override
@@ -100,7 +112,7 @@ class _RelationFormScreenState extends State<RelationFormScreen> {
           const SizedBox(height: 20),
           FilledButton(
             onPressed: _canSave ? _save : null,
-            child: const Text('저장하고 궁합 보기'),
+            child: Text(_saving ? '저장하는 중…' : '저장하고 궁합 보기'),
           ),
         ],
       ),

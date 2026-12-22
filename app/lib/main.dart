@@ -1,29 +1,114 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'api/api_client.dart';
+import 'api/app_api.dart';
+import 'api/token_store.dart';
+import 'screens/auth_screen.dart';
 import 'screens/consult_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/subscribe_screen.dart';
 import 'state/app_state.dart';
 import 'theme.dart';
 
-void main() {
-  runApp(MeAndYouApp(state: AppState.withSamples()));
+/// 서버 주소. 바꾸려면 flutter run --dart-define=API_URL=https://...
+String get apiUrl {
+  const fromBuild = String.fromEnvironment('API_URL');
+  if (fromBuild.isNotEmpty) return fromBuild;
+  // Android 에뮬레이터에서 localhost는 에뮬레이터 자신이라, 내 컴퓨터는 10.0.2.2로 부른다.
+  return defaultTargetPlatform == TargetPlatform.android ? 'http://10.0.2.2:8090' : 'http://localhost:8090';
 }
 
-class MeAndYouApp extends StatelessWidget {
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  final client = ApiClient(baseUrl: apiUrl, store: const SecureTokenStore());
+  final state = AppState(AppApi(client));
+  unawaited(state.start());
+  runApp(MeAndYouApp(state: state));
+}
+
+class MeAndYouApp extends StatefulWidget {
   const MeAndYouApp({super.key, required this.state});
 
   final AppState state;
 
   @override
+  State<MeAndYouApp> createState() => _MeAndYouAppState();
+}
+
+class _MeAndYouAppState extends State<MeAndYouApp> {
+  final _navigator = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.state.addListener(_closeScreensOnSignOut);
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_closeScreensOnSignOut);
+    super.dispose();
+  }
+
+  /// 로그아웃되면 위에 떠 있던 화면을 닫아서 로그인 화면이 보이게 한다.
+  void _closeScreensOnSignOut() {
+    if (widget.state.status == SessionStatus.signedOut) {
+      _navigator.currentState?.popUntil((route) => route.isFirst);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return AppScope(
-      state: state,
+      state: widget.state,
       child: MaterialApp(
+        navigatorKey: _navigator,
         title: '나와 상대방 조합 MBTI',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
-        home: const MainShell(),
+        home: const _Root(),
+      ),
+    );
+  }
+}
+
+class _Root extends StatelessWidget {
+  const _Root();
+
+  @override
+  Widget build(BuildContext context) => switch (AppScope.of(context).status) {
+        SessionStatus.loading => const Scaffold(body: Center(child: CircularProgressIndicator())),
+        SessionStatus.signedOut => const AuthScreen(),
+        SessionStatus.signedIn => const MainShell(),
+        SessionStatus.offline => const _OfflineScreen(),
+      };
+}
+
+class _OfflineScreen extends StatelessWidget {
+  const _OfflineScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.read(context);
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off, size: 40, color: AppColors.muted),
+              const SizedBox(height: 16),
+              const Text('서버에 연결하지 못했어요', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 20),
+              FilledButton(onPressed: state.start, child: const Text('다시 시도')),
+              TextButton(onPressed: state.logout, child: const Text('로그아웃')),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -39,6 +124,28 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // 앱을 켜둔 채 자정이 지나면 남은 횟수가 바뀐다. 돌아올 때마다 다시 받는다.
+    _lifecycle = AppLifecycleListener(onResume: _refreshQuietly);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refreshQuietly() async {
+    try {
+      await AppScope.read(context).refresh();
+    } on ApiException {
+      // 보던 내용을 그대로 둔다. 다음 동작에서 오류를 알려준다.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

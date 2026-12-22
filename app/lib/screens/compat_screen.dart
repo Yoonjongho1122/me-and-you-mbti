@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../api/api_client.dart';
 import '../models/compatibility.dart';
 import '../models/relationship.dart';
 import '../state/app_state.dart';
@@ -10,55 +13,64 @@ import 'subscribe_screen.dart';
 
 /// 3. 궁합 분석 화면.
 class CompatScreen extends StatelessWidget {
-  const CompatScreen({super.key, required this.relation});
+  const CompatScreen({super.key, required this.relation, required this.result});
 
   final Relationship relation;
+  final CompatResult result;
 
-  /// 하루 한도를 확인하고 궁합 화면을 연다. 한도를 넘으면 프리미엄 안내를 띄운다.
+  /// 서버에서 궁합을 받아 화면을 연다. 하루 한도를 넘으면 프리미엄 안내를 띄운다.
+  /// 화면을 닫을 때까지가 아니라 화면이 열릴 때 끝난다.
   static Future<void> open(BuildContext context, Relationship relation, {bool replace = false}) async {
     final state = AppScope.read(context);
     final navigator = Navigator.of(context);
-    if (!state.recordCompatView(relation.id)) {
-      final goPremium = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('오늘 궁합을 다 봤어요'),
-          content: Text(
-            state.isPremium
-                ? '프리미엄은 하루 ${Limits.premiumCompatPerDay}개까지 볼 수 있어요. 내일 다시 볼 수 있어요.'
-                : '무료는 하루 ${Limits.freeCompatPerDay}개까지 볼 수 있어요. 프리미엄은 하루 ${Limits.premiumCompatPerDay}개까지 볼 수 있어요.',
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('닫기')),
-            if (!state.isPremium)
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('프리미엄 보기'),
-              ),
-          ],
-        ),
-      );
-      if (replace) navigator.pop();
-      if (goPremium == true) {
-        await navigator.push(
-          MaterialPageRoute(builder: (_) => const SubscribeScreen(showBack: true)),
-        );
+    final CompatResult result;
+    try {
+      result = await state.openCompat(relation);
+    } on ApiException catch (e) {
+      if (!context.mounted) return;
+      if (e.code == 'COMPAT_LIMIT_REACHED') {
+        final goPremium = await _showLimit(context, isPremium: state.isPremium);
+        if (!context.mounted) return;
+        if (replace) navigator.pop();
+        if (goPremium) unawaited(navigator.push(SubscribeScreen.route()));
+      } else {
+        showApiError(context, e);
+        if (replace) navigator.pop();
       }
       return;
     }
-    final route = MaterialPageRoute<void>(builder: (_) => CompatScreen(relation: relation));
-    if (replace) {
-      await navigator.pushReplacement(route);
-    } else {
-      await navigator.push(route);
-    }
+    if (!context.mounted) return;
+    final route = MaterialPageRoute<void>(builder: (_) => CompatScreen(relation: relation, result: result));
+    unawaited(replace ? navigator.pushReplacement(route) : navigator.push(route));
+  }
+
+  static Future<bool> _showLimit(BuildContext context, {required bool isPremium}) async {
+    final goPremium = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('오늘 궁합을 다 봤어요'),
+        content: Text(
+          isPremium
+              ? '프리미엄은 하루 ${Limits.premiumCompatPerDay}개까지 볼 수 있어요. 내일 다시 볼 수 있어요.'
+              : '무료는 하루 ${Limits.freeCompatPerDay}개까지 볼 수 있어요. 프리미엄은 하루 ${Limits.premiumCompatPerDay}개까지 볼 수 있어요.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('닫기')),
+          if (!isPremium)
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('프리미엄 보기'),
+            ),
+        ],
+      ),
+    );
+    return goPremium ?? false;
   }
 
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final c = state.compatibilityWith(relation);
+    final c = result.compatibility;
     final (good, clash) = compatNotes(c);
 
     return Scaffold(
@@ -69,7 +81,7 @@ class CompatScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              MbtiBubble(mbti: state.myMbti, caption: '나', color: AppColors.lavenderLight),
+              MbtiBubble(mbti: result.myMbti, caption: '나', color: AppColors.lavenderLight),
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 14),
                 child: Icon(Icons.close, size: 20, color: AppColors.muted),
@@ -128,7 +140,7 @@ class CompatScreen extends StatelessWidget {
           const SizedBox(height: 16),
           const Text('점수 내역', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          for (final row in c.rows) _AxisRow(row: row),
+          for (final row in c.axes) _AxisRow(row: row),
           const SizedBox(height: 8),
           IntrinsicHeight(
             child: Row(
@@ -181,9 +193,9 @@ class CompatScreen extends StatelessWidget {
 }
 
 /// 잘 맞는 점 / 부딪히기 쉬운 점 문구.
-/// 임시 규칙이다. 5주차에 궁합 데이터(16×16)가 생기면 그 문구로 바꾼다.
+/// 임시 규칙이다. 조합별 문구가 생기면 바꾼다.
 (String, String) compatNotes(Compatibility c) {
-  bool same(String axis) => c.rows.firstWhere((r) => r.axis == axis).same;
+  bool same(String axis) => c.axes.firstWhere((r) => r.axis == axis).same;
 
   final good = same('S/N')
       ? '세상을 보는 방식이 비슷해서 대화가 잘 통해요.'
