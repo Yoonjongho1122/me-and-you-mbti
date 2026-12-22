@@ -43,6 +43,11 @@ cd backend && ./gradlew bootRun
 export LLM_PROVIDER=gemini
 read -rs GEMINI_API_KEY && export GEMINI_API_KEY   # 엔터 → 키 붙여넣기 → 엔터
 
-# app
+# app (서버를 먼저 켠다. 기본 주소는 iOS localhost:8090, Android 에뮬레이터 10.0.2.2:8090)
 cd app && flutter run
+# 다른 주소: flutter run --dart-define=API_URL=https://...
+
+# 프리미엄 켜기·끄기 (결제가 생기기 전 개발용. 서버가 켜져 있을 때)
+backend/scripts/dev-premium.sh 가입한이메일
+backend/scripts/dev-premium.sh 가입한이메일 off
 ```
