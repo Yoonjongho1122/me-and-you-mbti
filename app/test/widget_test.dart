@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:me_and_you_mbti/billing/billing.dart';
 import 'package:me_and_you_mbti/main.dart';
 
 import 'fake_server.dart';
@@ -78,8 +79,68 @@ void main() {
 
     await tester.tap(find.widgetWithText(FilledButton, '프리미엄 보기'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('월 1,900원으로 시작하기'));
-    await tester.pump();
+    expect(find.text('월 ₩1,900에 시작하기'), findsOneWidget);
+  });
+
+  Future<void> openPremiumTab(WidgetTester tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('프리미엄'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('결제하면 바로 프리미엄이 켜지고 내 ID로 산다', (tester) async {
+    await openPremiumTab(tester);
+    await tester.tap(find.text('월 ₩1,900에 시작하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('프리미엄이 켜졌어요'), findsOneWidget);
+    expect(find.text('프리미엄 이용 중이에요'), findsOneWidget);
+    expect(server.billing.buyers, ['user-1']);
+
+    await tester.tap(find.text('홈'));
+    await tester.pumpAndSettle();
+    expect(find.text('20개 남음'), findsOneWidget);
+  });
+
+  testWidgets('결제창을 닫으면 아무 일도 없고, 실패하면 이유를 보여준다', (tester) async {
+    server.billing.cancel = true;
+    await openPremiumTab(tester);
+    await tester.tap(find.text('월 ₩1,900에 시작하기'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    expect(server.requests, isNot(contains('POST /subscription/sync')));
+
+    server.billing.error = const BillingException('결제하지 못했어요');
+    await tester.tap(find.text('월 ₩1,900에 시작하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('결제하지 못했어요'), findsOneWidget);
+    expect(find.text('프리미엄 이용 중이에요'), findsNothing);
+  });
+
+  testWidgets('결제 뒤 서버 확인이 실패하면 안내하고, 구매 복원으로 켤 수 있다', (tester) async {
+    server.syncDown = true;
+    await openPremiumTab(tester);
+    await tester.tap(find.text('월 ₩1,900에 시작하기'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('결제는 끝났는데'), findsOneWidget);
+
+    server.syncDown = false;
+    await tester.tap(find.text('구매 복원'));
+    await tester.pumpAndSettle();
+    expect(find.text('프리미엄 이용 중이에요'), findsOneWidget);
+  });
+
+  testWidgets('산 적이 없으면 복원할 구독이 없다고 알려준다', (tester) async {
+    await openPremiumTab(tester);
+    await tester.tap(find.text('구매 복원'));
+    await tester.pumpAndSettle();
+    expect(find.text('복원할 구독이 없어요'), findsOneWidget);
+  });
+
+  testWidgets('결제 키가 없는 빌드는 준비 중이라고 알려준다', (tester) async {
+    server.noBilling = true;
+    await openPremiumTab(tester);
+    await tester.tap(find.text('월 1,900원에 시작하기'));
+    await tester.pumpAndSettle();
     expect(find.text('결제는 아직 준비 중이에요'), findsOneWidget);
   });
 

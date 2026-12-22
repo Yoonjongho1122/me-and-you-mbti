@@ -5,6 +5,7 @@ import 'package:http/testing.dart';
 import 'package:me_and_you_mbti/api/api_client.dart';
 import 'package:me_and_you_mbti/api/app_api.dart';
 import 'package:me_and_you_mbti/api/token_store.dart';
+import 'package:me_and_you_mbti/billing/billing.dart';
 import 'package:me_and_you_mbti/state/app_state.dart';
 
 /// 백엔드와 같은 주소와 JSON 형식으로 답하는 가짜 서버. 회원은 한 명뿐이다.
@@ -15,6 +16,13 @@ class FakeServer {
   bool offline = false;
   bool premium = false;
   bool aiDown = false;
+
+  /// 결제 서비스가 알고 있는 구독 상태. 동기화해야 premium에 반영된다.
+  bool paid = false;
+  bool syncDown = false;
+
+  /// 결제 키 없이 만든 앱처럼 동작한다.
+  bool noBilling = false;
   String mbti = 'ENFP';
   int usedToday = 0;
   int refreshCount = 0;
@@ -37,7 +45,8 @@ class FakeServer {
 
   late final store = MemoryTokenStore();
   late final client = ApiClient(baseUrl: 'http://test', store: store, httpClient: MockClient(_handle));
-  late final state = AppState(AppApi(client));
+  late final billing = FakeBilling(this);
+  late final state = AppState(AppApi(client), billing: noBilling ? const NoBilling() : billing);
 
   /// 이미 로그인한 상태로 앱을 켠 것처럼 만든다.
   void signIn() => store.tokens = Tokens(access: 'access-$tokenNo', refresh: 'refresh-$tokenNo');
@@ -94,7 +103,12 @@ class FakeServer {
       }
     }
     if (path.startsWith('/members/me')) {
-      return _json(200, {'id': 1, 'email': email, 'nickname': '종호', 'mbti': mbti, 'premium': premium});
+      return _json(200, {'id': 1, 'email': email, 'nickname': '종호', 'mbti': mbti, 'premium': premium, 'appUserId': 'user-1'});
+    }
+    if (path == '/subscription/sync') {
+      if (syncDown) return _problem(503, 'SUBSCRIPTION_UNAVAILABLE', '구독 상태를 확인하지 못했어요');
+      premium = paid;
+      return _json(200, {'premium': premium, 'premiumUntil': null});
     }
     if (path == '/compatibility/usage') return _json(200, _usage);
     if (path == '/relationships') {
@@ -153,4 +167,29 @@ class FakeServer {
       'replies': ['하나', '둘', '셋'],
     });
   }
+}
+
+/// 스토어 결제창을 대신한다.
+class FakeBilling implements Billing {
+  FakeBilling(this._server);
+
+  final FakeServer _server;
+  bool cancel = false;
+  BillingException? error;
+  final buyers = <String>[];
+
+  @override
+  Future<String?> monthlyPrice(String appUserId) async => '₩1,900';
+
+  @override
+  Future<bool> buyMonthly(String appUserId) async {
+    buyers.add(appUserId);
+    if (error case final e?) throw e;
+    if (cancel) return false;
+    _server.paid = true;
+    return true;
+  }
+
+  @override
+  Future<void> restore(String appUserId) async {}
 }
