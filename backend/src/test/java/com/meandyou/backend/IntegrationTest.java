@@ -13,8 +13,9 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest(properties = {
     "app.jwt.secret=test-only-secret-key-at-least-32-bytes-long!!",
     // 내 컴퓨터에 LLM_PROVIDER=gemini가 켜져 있어도 테스트가 진짜 AI를 부르지 않게 한다.
-    "app.llm.provider=fake"
+    "app.llm.provider=fake",
+    "app.revenuecat.webhook-secret=test-webhook-secret"
 })
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, FakeSubscriptionClient.class})
 public @interface IntegrationTest {
 }
