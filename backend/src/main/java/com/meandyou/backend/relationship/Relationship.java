@@ -1,5 +1,6 @@
 package com.meandyou.backend.relationship;
 
+import com.meandyou.backend.common.ApiException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -11,6 +12,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.springframework.http.HttpStatus;
 
 @Entity
 @Table(name = "relationships")
@@ -55,6 +57,10 @@ public class Relationship {
         this.nickname = nickname;
         this.type = type;
         this.mbti = mbti;
+    }
+
+    public static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "RELATIONSHIP_NOT_FOUND", "관계를 찾을 수 없어요");
     }
 
     public Long getId() {
