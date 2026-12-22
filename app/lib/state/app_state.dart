@@ -49,6 +49,7 @@ class AppState extends ChangeNotifier {
   /// 로그인 화면에 보여줄 안내 (예: 로그인 만료).
   String? get notice => _notice;
   String get nickname => _me?.nickname ?? '';
+  String get email => _me?.email ?? '';
   String? get myMbti => _me?.mbti;
   bool get isPremium => _me?.premium ?? false;
   List<Relationship> get relations => _relations;
@@ -87,6 +88,14 @@ class AppState extends ChangeNotifier {
   Future<void> logout() async {
     final done = _api.client.logout();
     _signOut();
+    await done;
+  }
+
+  /// 비밀번호가 틀리면 code가 WRONG_PASSWORD인 ApiException.
+  Future<void> withdraw(String password) async {
+    await _api.withdraw(password);
+    final done = _api.client.logout();
+    _signOut(notice: '탈퇴가 끝났어요. 그동안 고마웠어요');
     await done;
   }
 

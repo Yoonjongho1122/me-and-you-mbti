@@ -6,6 +6,7 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/mbti_picker.dart';
+import 'account_screen.dart';
 import 'compat_screen.dart';
 import 'relation_form_screen.dart';
 import 'subscribe_screen.dart';
@@ -34,9 +35,9 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    tooltip: '로그아웃',
-                    onPressed: () => _confirmLogout(context),
-                    icon: const Icon(Icons.logout, size: 20, color: AppColors.muted),
+                    tooltip: '내 계정',
+                    onPressed: () => AccountScreen.open(context),
+                    icon: const Icon(Icons.person_outline, size: 22, color: AppColors.muted),
                   ),
                 ],
               ),
@@ -162,21 +163,6 @@ class HomeScreen extends StatelessWidget {
     } on ApiException catch (e) {
       if (context.mounted) showApiError(context, e);
     }
-  }
-
-  Future<void> _confirmLogout(BuildContext context) async {
-    final state = AppScope.read(context);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('로그아웃할까요?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('취소')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('로그아웃')),
-        ],
-      ),
-    );
-    if (ok == true) await state.logout();
   }
 
   Future<void> _editMyMbti(BuildContext context) async {

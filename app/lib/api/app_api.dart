@@ -34,6 +34,9 @@ class AppApi {
   Future<Member> changeMbti(String mbti) async =>
       Member.fromJson(await client.send('PATCH', '/api/v1/members/me/mbti', body: {'mbti': mbti}));
 
+  Future<void> withdraw(String password) =>
+      client.send('POST', '/api/v1/members/me/withdraw', body: {'password': password});
+
   Future<List<Relationship>> relationships() async {
     final list = await client.send('GET', '/api/v1/relationships') as List;
     return [for (final r in list) Relationship.fromJson(r)];
