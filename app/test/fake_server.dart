@@ -20,6 +20,7 @@ class FakeServer {
   /// 결제 서비스가 알고 있는 구독 상태. 동기화해야 premium에 반영된다.
   bool paid = false;
   bool syncDown = false;
+  bool withdrawn = false;
 
   /// 결제 키 없이 만든 앱처럼 동작한다.
   bool noBilling = false;
@@ -96,6 +97,11 @@ class FakeServer {
     // Spring Security의 401은 본문이 비어 있다.
     if (accessExpired || req.headers['Authorization'] != 'Bearer access-$tokenNo') return http.Response('', 401);
 
+    if (path == '/members/me/withdraw') {
+      if (body['password'] != password) return _problem(403, 'WRONG_PASSWORD', '비밀번호가 맞지 않아요');
+      withdrawn = true;
+      return http.Response('', 204);
+    }
     if (path == '/members/me/mbti') {
       mbti = body['mbti'] as String;
       for (final r in relations) {
