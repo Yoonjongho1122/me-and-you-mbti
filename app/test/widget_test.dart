@@ -284,9 +284,55 @@ void main() {
     expect(find.text('로그인이 만료됐어요. 다시 로그인해 주세요'), findsOneWidget);
   });
 
+  Future<void> openAccount(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('내 계정'));
+    await tester.pumpAndSettle();
+    expect(find.text(FakeServer.email), findsOneWidget);
+  }
+
+  Future<void> openWithdraw(WidgetTester tester) async {
+    await pumpApp(tester);
+    await openAccount(tester);
+    await tester.tap(find.text('회원 탈퇴'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('비밀번호가 틀리면 로그아웃하지 않고 알려주고, 맞으면 탈퇴한다', (tester) async {
+    await openWithdraw(tester);
+    expect(find.textContaining('등록한 관계 3개'), findsOneWidget);
+    expect(find.text('구독을 먼저 해지해 주세요'), findsNothing);
+
+    await tester.tap(find.text('탈퇴하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('비밀번호를 입력해 주세요'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'wrong');
+    await tester.tap(find.text('탈퇴하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('비밀번호가 맞지 않아요'), findsOneWidget);
+    expect(server.store.tokens, isNotNull);
+    expect(server.withdrawn, isFalse);
+
+    await tester.enterText(find.byType(TextField), FakeServer.password);
+    await tester.tap(find.text('탈퇴하기'));
+    await tester.pumpAndSettle();
+    expect(server.withdrawn, isTrue);
+    expect(server.store.tokens, isNull);
+    expect(find.byKey(const Key('email')), findsOneWidget);
+    expect(find.text('탈퇴가 끝났어요. 그동안 고마웠어요'), findsOneWidget);
+  });
+
+  testWidgets('구독 중이면 스토어에서 먼저 해지하라고 알려준다', (tester) async {
+    server.premium = true;
+    await openWithdraw(tester);
+    expect(find.text('구독을 먼저 해지해 주세요'), findsOneWidget);
+    expect(find.text('구독 관리 열기'), findsOneWidget);
+  });
+
   testWidgets('로그아웃하면 로그인 화면으로 간다', (tester) async {
     await pumpApp(tester);
-    await tester.tap(find.byTooltip('로그아웃'));
+    await openAccount(tester);
+    await tester.tap(find.text('로그아웃'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, '로그아웃'));
     await tester.pumpAndSettle();

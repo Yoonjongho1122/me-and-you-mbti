@@ -1,13 +1,16 @@
 package com.meandyou.backend.relationship.service;
 
+import com.meandyou.backend.common.ApiException;
 import com.meandyou.backend.compatibility.domain.Compatibility;
 import com.meandyou.backend.compatibility.service.CompatibilityService;
+import com.meandyou.backend.member.repository.MemberRepository;
 import com.meandyou.backend.relationship.domain.Relationship;
 import com.meandyou.backend.relationship.dto.RelationshipRequest;
 import com.meandyou.backend.relationship.dto.RelationshipResponse;
 import com.meandyou.backend.relationship.repository.RelationshipRepository;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,10 +22,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class RelationshipService {
 
     private final RelationshipRepository relationships;
+    private final MemberRepository members;
     private final CompatibilityService compatibilityService;
 
-    public RelationshipService(RelationshipRepository relationships, CompatibilityService compatibilityService) {
+    public RelationshipService(
+            RelationshipRepository relationships, MemberRepository members, CompatibilityService compatibilityService) {
         this.relationships = relationships;
+        this.members = members;
         this.compatibilityService = compatibilityService;
     }
 
@@ -38,6 +44,10 @@ public class RelationshipService {
 
     @Transactional
     public RelationshipResponse create(Long memberId, RelationshipRequest req) {
+        // 탈퇴한 뒤에도 다른 기기의 액세스 토큰은 잠시 살아 있다.
+        if (!members.existsById(memberId)) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "MEMBER_NOT_FOUND", "다시 로그인해 주세요");
+        }
         Relationship saved = relationships.saveAndFlush(
                 new Relationship(memberId, req.nickname().trim(), req.type(), req.mbti()));
         return toResponse(memberId, saved);
