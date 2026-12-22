@@ -1,135 +1,177 @@
 import 'package:flutter/widgets.dart';
 
+import '../api/api_client.dart';
+import '../api/app_api.dart';
 import '../models/compatibility.dart';
+import '../models/consultation.dart';
+import '../models/member.dart';
 import '../models/relationship.dart';
 
-/// 요금 규칙 (docs/screens.md, 12/21 결정)
-/// - 궁합 보기: 무료 하루 1개, 프리미엄 하루 20개
-/// - AI 상담: 프리미엄만, 횟수 제한 없음
+/// 화면 문구에 쓰는 요금 규칙 (docs/screens.md). 실제 제한은 서버가 한다.
 class Limits {
   static const freeCompatPerDay = 1;
   static const premiumCompatPerDay = 20;
 }
 
-/// 서버가 생기기 전까지 쓰는 메모리 상태.
-/// 실제 횟수 제한은 나중에 백엔드(usage_histories)가 맡는다.
+enum SessionStatus {
+  /// 앱을 켜고 저장된 로그인을 확인하는 중.
+  loading,
+  signedOut,
+  signedIn,
+
+  /// 로그인은 돼 있는데 서버에 닿지 못했다.
+  offline,
+}
+
+/// 서버에서 받은 내 정보, 관계, 궁합 횟수를 들고 화면에 알린다.
 class AppState extends ChangeNotifier {
-  AppState({DateTime Function()? clock, List<Relationship>? relations})
-      : _clock = clock ?? DateTime.now,
-        // const 리스트가 들어와도 추가할 수 있게 복사한다.
-        _relations = [...?relations];
+  AppState(this._api) {
+    _api.client.onSessionExpired =
+        () => _signOut(notice: const ApiException.sessionExpired().message);
+  }
 
-  /// 화면 확인용 예시 관계 3개.
-  factory AppState.withSamples({DateTime Function()? clock}) => AppState(
-        clock: clock,
-        relations: const [
-          Relationship(id: 'r1', nickname: '썸남', type: RelationType.love, mbti: 'ISFJ'),
-          Relationship(id: 'r2', nickname: '베프', type: RelationType.friend, mbti: 'INFP'),
-          Relationship(id: 'r3', nickname: '팀장님', type: RelationType.work, mbti: 'ESTJ'),
-        ],
-      );
+  final AppApi _api;
 
-  final DateTime Function() _clock;
-  final List<Relationship> _relations;
-  int _nextId = 100;
+  SessionStatus _status = SessionStatus.loading;
+  String? _notice;
+  Member? _me;
+  List<Relationship> _relations = const [];
+  CompatUsage _usage = const CompatUsage(perDay: 0, left: 0);
 
-  String _myMbti = 'ENFP';
-  bool _isPremium = false;
+  /// 로그인이 바뀌거나 내가 뭔가를 고칠 때마다 올린다.
+  /// 그 전에 보낸 새로고침이 늦게 도착해 새 값을 덮는 것을 막는다.
+  int _revision = 0;
 
-  String get myMbti => _myMbti;
+  SessionStatus get status => _status;
 
-  void setMyMbti(String value) {
-    if (!isValidMbti(value)) throw ArgumentError('MBTI는 4글자여야 해요: $value');
-    if (_myMbti == value) return;
-    _myMbti = value;
+  /// 로그인 화면에 보여줄 안내 (예: 로그인 만료).
+  String? get notice => _notice;
+  String get nickname => _me?.nickname ?? '';
+  String? get myMbti => _me?.mbti;
+  bool get isPremium => _me?.premium ?? false;
+  List<Relationship> get relations => _relations;
+  int get compatLeftToday => _usage.left;
+
+  /// 프리미엄이면 횟수 제한 없이 쓸 수 있다.
+  bool get canConsult => isPremium;
+
+  // ---- 로그인 ----
+
+  /// 앱을 켤 때 부른다. 저장된 로그인이 있으면 이어서 쓴다.
+  Future<void> start() async {
+    _setStatus(SessionStatus.loading);
+    if (await _api.client.restore()) {
+      await _enter();
+    } else {
+      _setStatus(SessionStatus.signedOut);
+    }
+  }
+
+  Future<void> login({required String email, required String password}) async {
+    await _api.login(email: email, password: password);
+    await _enter();
+  }
+
+  Future<void> signup({
+    required String email,
+    required String password,
+    required String nickname,
+    required String mbti,
+  }) async {
+    await _api.signup(email: email, password: password, nickname: nickname, mbti: mbti);
+    await _enter();
+  }
+
+  Future<void> logout() async {
+    final done = _api.client.logout();
+    _signOut();
+    await done;
+  }
+
+  Future<void> _enter() async {
+    _notice = null;
+    try {
+      await refresh();
+      _setStatus(SessionStatus.signedIn);
+    } on ApiException catch (e) {
+      // 만료는 onSessionExpired가 이미 로그인 화면으로 보냈다.
+      if (e.status != 401) _setStatus(SessionStatus.offline);
+    }
+  }
+
+  void _signOut({String? notice}) {
+    _revision++;
+    _me = null;
+    _relations = const [];
+    _notice = notice;
+    _setStatus(SessionStatus.signedOut);
+  }
+
+  void _setStatus(SessionStatus value) {
+    _status = value;
     notifyListeners();
   }
 
-  /// 오늘 새로 궁합을 연 관계 id (하루 한도 계산용).
-  final Set<String> _compatViewedToday = {};
+  // ---- 데이터 ----
 
-  /// 한 번이라도 궁합을 본 관계 id. 이미 본 결과는 언제든 다시 볼 수 있다.
-  final Set<String> _compatSeen = {};
-  String _compatDay = '';
-
-  List<Relationship> get relations => List.unmodifiable(_relations);
-  bool get isPremium => _isPremium;
-
-  Relationship? findRelation(String id) {
-    for (final r in _relations) {
-      if (r.id == id) return r;
-    }
-    return null;
+  /// 내 정보, 관계, 남은 횟수를 다시 받는다.
+  Future<void> refresh() async {
+    final revision = _revision;
+    final (me, relations, usage) = await _loadAll();
+    if (revision != _revision) return;
+    _me = me;
+    _relations = relations;
+    _usage = usage;
+    notifyListeners();
   }
 
-  Compatibility compatibilityWith(Relationship r) =>
-      calculateCompatibility(myMbti, r.mbti);
+  Future<(Member, List<Relationship>, CompatUsage)> _loadAll() async {
+    final results = await Future.wait<Object>([_api.me(), _api.relationships(), _api.compatUsage()]);
+    return (results[0] as Member, results[1] as List<Relationship>, results[2] as CompatUsage);
+  }
 
-  Relationship addRelation({
+  Future<void> setMyMbti(String mbti) async {
+    if (mbti == myMbti) return;
+    _me = await _api.changeMbti(mbti);
+    _revision++;
+    // 내 MBTI가 바뀌면 전에 본 점수는 맞지 않는다.
+    _relations = [for (final r in _relations) r.withSeen(null)];
+    notifyListeners();
+    try {
+      await refresh();
+    } on ApiException {
+      // 변경은 저장됐다. 목록은 다음 새로고침 때 맞춰진다.
+    }
+  }
+
+  Future<Relationship> addRelation({
     required String nickname,
     required RelationType type,
     required String mbti,
-  }) {
-    final r = Relationship(
-      id: 'r${_nextId++}',
-      nickname: nickname.trim(),
-      type: type,
-      mbti: mbti,
-    );
-    _relations.add(r);
+  }) async {
+    final added = await _api.addRelationship(nickname: nickname.trim(), type: type, mbti: mbti);
+    _revision++;
+    _relations = [..._relations, added];
     notifyListeners();
-    return r;
+    return added;
   }
 
-  // ---- 궁합 보기 횟수 ----
-
-  bool hasSeenCompat(String relationId) => _compatSeen.contains(relationId);
-
-  int get compatPerDay =>
-      _isPremium ? Limits.premiumCompatPerDay : Limits.freeCompatPerDay;
-
-  int get compatLeftToday {
-    _rollDay();
-    return (compatPerDay - _compatViewedToday.length).clamp(0, compatPerDay);
-  }
-
-  bool canViewCompat(String relationId) {
-    _rollDay();
-    return _compatSeen.contains(relationId) ||
-        _compatViewedToday.length < compatPerDay;
-  }
-
-  /// 궁합을 열 때 부른다. 오늘 한도를 넘으면 false.
-  bool recordCompatView(String relationId) {
-    if (!canViewCompat(relationId)) return false;
-    if (_compatSeen.add(relationId)) {
-      _compatViewedToday.add(relationId);
-      notifyListeners();
-    }
-    return true;
-  }
-
-  // ---- AI 상담 ----
-
-  /// 프리미엄이면 횟수 제한 없이 쓸 수 있다.
-  bool get canConsult => _isPremium;
-
-  // ---- 구독 (지금은 가짜. 7주차에 RevenueCat으로 바꾼다) ----
-
-  void setPremium(bool value) {
-    if (_isPremium == value) return;
-    _isPremium = value;
+  /// 궁합을 연다. 오늘 한도를 넘으면 code가 COMPAT_LIMIT_REACHED인 ApiException.
+  Future<CompatResult> openCompat(Relationship relation) async {
+    final result = await _api.openCompat(relation.id);
+    final c = result.compatibility;
+    _revision++;
+    _usage = result.usage;
+    _relations = [
+      for (final r in _relations)
+        r.id == relation.id ? r.withSeen(SeenCompat(score: c.score, tier: c.tier)) : r,
+    ];
     notifyListeners();
+    return result;
   }
 
-  void _rollDay() {
-    final now = _clock();
-    final key = '${now.year}-${now.month}-${now.day}';
-    if (key != _compatDay) {
-      _compatDay = key;
-      _compatViewedToday.clear();
-    }
-  }
+  Future<Consultation> consult(Relationship relation, String situation) =>
+      _api.consult(relation.id, situation);
 }
 
 /// 위젯 트리 어디서나 AppScope.of(context)로 상태를 읽는다.

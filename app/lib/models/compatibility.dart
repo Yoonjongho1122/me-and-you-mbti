@@ -1,94 +1,90 @@
-/// 궁합 점수 규칙 (docs/screens.md, 궁합 티어 프로토타입 기준).
-///
-/// - S/N 같으면 40, 다르면 0
-/// - E/I 다르면 25, 같으면 15
-/// - J/P 다르면 25, 같으면 15
-/// - T/F 항상 10
-///
-/// 지금은 화면 확인용으로 앱에서 계산한다.
-/// 백엔드가 생기면 서버(DB 조회) 결과로 바꾼다.
+/// 궁합 결과. 점수 계산과 하루 횟수는 서버가 맡고, 앱은 받은 값을 보여주기만 한다.
 library;
 
 enum Tier {
-  challenger('챌린저', 95),
-  diamond('다이아', 85),
-  platinum('플래티넘', 75),
-  gold('골드', 60),
-  silver('실버', 50),
-  bronze('브론즈', 0);
+  challenger('CHALLENGER', '챌린저'),
+  diamond('DIAMOND', '다이아'),
+  platinum('PLATINUM', '플래티넘'),
+  gold('GOLD', '골드'),
+  silver('SILVER', '실버'),
+  bronze('BRONZE', '브론즈');
 
-  const Tier(this.label, this.minScore);
+  const Tier(this.code, this.label);
 
+  /// 서버에서 쓰는 값.
+  final String code;
   final String label;
-  final int minScore;
 
-  static Tier fromScore(int score) =>
-      Tier.values.firstWhere((t) => score >= t.minScore);
+  static Tier fromCode(String code) => values.firstWhere((t) => t.code == code);
 }
 
 class AxisScore {
-  const AxisScore({
-    required this.axis,
-    required this.name,
-    required this.same,
-    required this.score,
-    required this.max,
-  });
+  const AxisScore({required this.axis, required this.same, required this.score, required this.max});
+
+  factory AxisScore.fromJson(Map<String, dynamic> json) => AxisScore(
+        axis: json['axis'] as String,
+        same: json['same'] as bool,
+        score: json['score'] as int,
+        max: json['max'] as int,
+      );
+
+  static const _names = {'S/N': '인식 방식', 'E/I': '에너지 방향', 'J/P': '생활 방식', 'T/F': '판단 방식'};
 
   final String axis;
-  final String name;
   final bool same;
   final int score;
   final int max;
+
+  String get name => _names[axis] ?? axis;
 }
 
 class Compatibility {
-  const Compatibility({required this.rows});
+  const Compatibility({required this.score, required this.tier, required this.axes});
 
-  final List<AxisScore> rows;
+  factory Compatibility.fromJson(Map<String, dynamic> json) => Compatibility(
+        score: json['score'] as int,
+        tier: Tier.fromCode(json['tier'] as String),
+        axes: [for (final a in json['axes'] as List) AxisScore.fromJson(a)],
+      );
 
-  int get score => rows.fold(0, (sum, r) => sum + r.score);
-  Tier get tier => Tier.fromScore(score);
+  final int score;
+  final Tier tier;
+  final List<AxisScore> axes;
 }
 
-final _mbtiPattern = RegExp(r'^[EI][SN][TF][JP]$');
+/// 관계 목록에 보여줄 요약.
+class SeenCompat {
+  const SeenCompat({required this.score, required this.tier});
 
-bool isValidMbti(String value) => _mbtiPattern.hasMatch(value);
+  factory SeenCompat.fromJson(Map<String, dynamic> json) =>
+      SeenCompat(score: json['score'] as int, tier: Tier.fromCode(json['tier'] as String));
 
-Compatibility calculateCompatibility(String me, String other) {
-  if (!isValidMbti(me) || !isValidMbti(other)) {
-    throw ArgumentError('MBTI는 4글자여야 해요: $me, $other');
-  }
-  bool same(int i) => me[i] == other[i];
+  final int score;
+  final Tier tier;
+}
 
-  return Compatibility(rows: [
-    AxisScore(
-      axis: 'S/N',
-      name: '인식 방식',
-      same: same(1),
-      score: same(1) ? 40 : 0,
-      max: 40,
-    ),
-    AxisScore(
-      axis: 'E/I',
-      name: '에너지 방향',
-      same: same(0),
-      score: same(0) ? 15 : 25,
-      max: 25,
-    ),
-    AxisScore(
-      axis: 'J/P',
-      name: '생활 방식',
-      same: same(3),
-      score: same(3) ? 15 : 25,
-      max: 25,
-    ),
-    AxisScore(
-      axis: 'T/F',
-      name: '판단 방식',
-      same: same(2),
-      score: 10,
-      max: 10,
-    ),
-  ]);
+/// 오늘 궁합 횟수.
+class CompatUsage {
+  const CompatUsage({required this.perDay, required this.left});
+
+  factory CompatUsage.fromJson(Map<String, dynamic> json) =>
+      CompatUsage(perDay: json['perDay'] as int, left: json['left'] as int);
+
+  final int perDay;
+  final int left;
+}
+
+/// 궁합을 열었을 때 받는 전체 결과.
+class CompatResult {
+  const CompatResult({required this.myMbti, required this.compatibility, required this.usage});
+
+  factory CompatResult.fromJson(Map<String, dynamic> json) => CompatResult(
+        myMbti: json['myMbti'] as String,
+        compatibility: Compatibility.fromJson(json['compatibility']),
+        usage: CompatUsage.fromJson(json['usage']),
+      );
+
+  final String myMbti;
+  final Compatibility compatibility;
+  final CompatUsage usage;
 }
