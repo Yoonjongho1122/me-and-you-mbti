@@ -4,16 +4,18 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// 5. 구독 화면. 결제는 아직 가짜(7주차에 RevenueCat 연결).
+/// 5. 구독 화면. 결제는 아직 없다(7주차에 RevenueCat 연결).
+/// 개발 중에는 backend/scripts/dev-premium.sh로 프리미엄을 켠다.
 class SubscribeScreen extends StatelessWidget {
   const SubscribeScreen({super.key, this.showBack = false});
 
   /// 다른 화면에서 push로 열었을 때만 뒤로 버튼을 보인다.
   final bool showBack;
 
-  static Future<void> open(BuildContext context) => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const SubscribeScreen(showBack: true)),
-      );
+  static Route<void> route() =>
+      MaterialPageRoute(builder: (_) => const SubscribeScreen(showBack: true));
+
+  static Future<void> open(BuildContext context) => Navigator.of(context).push(route());
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +57,7 @@ class SubscribeScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          if (state.isPremium) ...[
+          if (state.isPremium)
             const SoftCard(
               color: AppColors.mintLight,
               child: Text(
@@ -63,19 +65,12 @@ class SubscribeScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.mintText),
               ),
-            ),
-            TextButton(
-              onPressed: () => state.setPremium(false),
-              child: const Text('무료로 돌아가기 (개발용)'),
-            ),
-          ] else
+            )
+          else
             FilledButton(
-              onPressed: () {
-                state.setPremium(true);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('프리미엄이 켜졌어요 (개발용 가짜 결제)')),
-                );
-              },
+              onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('결제는 아직 준비 중이에요')),
+              ),
               child: const Text('월 1,900원으로 시작하기'),
             ),
           const SizedBox(height: 8),

@@ -61,7 +61,8 @@ class AuthApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value(email))
                 .andExpect(jsonPath("$.nickname").value("종호"))
-                .andExpect(jsonPath("$.mbti").value("ENFP"));
+                .andExpect(jsonPath("$.mbti").value("ENFP"))
+                .andExpect(jsonPath("$.premium").value(false));
     }
 
     @Test

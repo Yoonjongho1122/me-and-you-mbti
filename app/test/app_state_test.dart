@@ -1,74 +1,90 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:me_and_you_mbti/api/api_client.dart';
 import 'package:me_and_you_mbti/models/relationship.dart';
 import 'package:me_and_you_mbti/state/app_state.dart';
 
+import 'fake_server.dart';
+
 void main() {
-  late DateTime now;
+  late FakeServer server;
   late AppState state;
 
   setUp(() {
-    now = DateTime(2026, 12, 21, 10);
-    state = AppState.withSamples(clock: () => now);
+    server = FakeServer();
+    state = server.state;
   });
 
-  group('궁합 보기 횟수', () {
-    test('무료는 하루 1개', () {
-      expect(state.recordCompatView('r1'), isTrue);
-      expect(state.compatLeftToday, 0);
-      expect(state.recordCompatView('r2'), isFalse);
-    });
-
-    test('같은 관계를 다시 보는 건 개수를 더 쓰지 않는다', () {
-      state.recordCompatView('r1');
-      expect(state.recordCompatView('r1'), isTrue);
-    });
-
-    test('이미 본 궁합은 다음 날에도 개수 없이 다시 볼 수 있다', () {
-      state.recordCompatView('r1');
-      now = DateTime(2026, 12, 22, 9);
-      expect(state.recordCompatView('r1'), isTrue);
-      expect(state.compatLeftToday, 1);
-      expect(state.hasSeenCompat('r1'), isTrue);
-      expect(state.hasSeenCompat('r2'), isFalse);
-    });
-
-    test('다음 날이 되면 다시 1개', () {
-      state.recordCompatView('r1');
-      now = DateTime(2026, 12, 22, 0, 1);
-      expect(state.compatLeftToday, 1);
-      expect(state.recordCompatView('r2'), isTrue);
-    });
-
-    test('프리미엄은 하루 20개', () {
-      state.setPremium(true);
-      for (var i = 0; i < 20; i++) {
-        final r = state.addRelation(
-          nickname: '친구$i',
-          type: RelationType.friend,
-          mbti: 'INTJ',
-        );
-        expect(state.recordCompatView(r.id), isTrue, reason: '${i + 1}번째');
-      }
-      expect(state.compatLeftToday, 0);
-      expect(state.recordCompatView('r1'), isFalse);
-    });
+  test('저장된 로그인이 없으면 로그인 화면', () async {
+    await state.start();
+    expect(state.status, SessionStatus.signedOut);
   });
 
-  group('AI 상담', () {
-    test('무료는 상담 불가, 프리미엄은 제한 없음', () {
-      expect(state.canConsult, isFalse);
-      state.setPremium(true);
-      expect(state.canConsult, isTrue);
-    });
+  test('저장된 로그인이 있으면 내 정보와 관계를 받는다', () async {
+    server.signIn();
+    await state.start();
+    expect(state.status, SessionStatus.signedIn);
+    expect(state.nickname, '종호');
+    expect(state.relations.map((r) => r.nickname), ['썸남', '베프', '팀장님']);
+    expect(state.compatLeftToday, 1);
   });
 
-  test('관계 추가 시 별명 앞뒤 공백을 없앤다', () {
-    final r = state.addRelation(
-      nickname: '  동기  ',
-      type: RelationType.work,
-      mbti: 'ESFP',
-    );
-    expect(r.nickname, '동기');
-    expect(state.relations, hasLength(4));
+  test('켤 때 서버에 못 닿으면 로그아웃하지 않고 다시 시도할 수 있다', () async {
+    server
+      ..signIn()
+      ..offline = true;
+    await state.start();
+    expect(state.status, SessionStatus.offline);
+
+    server.offline = false;
+    await state.start();
+    expect(state.status, SessionStatus.signedIn);
+  });
+
+  test('쓰는 중에 로그인이 만료되면 데이터를 비우고 로그인 화면으로', () async {
+    server.signIn();
+    await state.start();
+    server
+      ..accessExpired = true
+      ..refreshRevoked = true;
+
+    await expectLater(state.refresh(), throwsA(isA<ApiException>()));
+
+    expect(state.status, SessionStatus.signedOut);
+    expect(state.relations, isEmpty);
+    expect(state.notice, contains('만료'));
+  });
+
+  test('궁합을 열면 남은 횟수와 목록 점수가 바뀐다', () async {
+    server.signIn();
+    await state.start();
+
+    await state.openCompat(state.relations.first);
+
+    expect(state.compatLeftToday, 0);
+    expect(state.relations.first.seen!.score, 60);
+    expect(state.relations.last.seen, isNull);
+  });
+
+  test('내 MBTI를 바꾸면 전에 본 점수를 숨긴다', () async {
+    server.signIn();
+    await state.start();
+    await state.openCompat(state.relations.first);
+
+    await state.setMyMbti('INTJ');
+
+    expect(state.myMbti, 'INTJ');
+    expect(state.relations.first.seen, isNull);
+  });
+
+  test('늦게 도착한 새로고침이 방금 추가한 관계를 지우지 않는다', () async {
+    server.signIn();
+    await state.start();
+
+    final slow = state.refresh();
+    // 새로고침 요청이 먼저 나간 뒤, 답이 오기 전에 관계가 추가된 상황.
+    final added = state.addRelation(nickname: ' 동기 ', type: RelationType.work, mbti: 'ESFP');
+    await Future.wait([slow, added]);
+
+    expect(state.relations.map((r) => r.nickname), contains('동기'));
   });
 }

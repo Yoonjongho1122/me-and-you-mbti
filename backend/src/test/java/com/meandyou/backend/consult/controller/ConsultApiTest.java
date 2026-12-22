@@ -2,6 +2,7 @@ package com.meandyou.backend.consult.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -80,6 +81,8 @@ class ConsultApiTest {
     @Test
     void 프리미엄은_상황_정리와_답장_3개를_받는다() throws Exception {
         premium(email);
+        mvc.perform(get("/api/v1/members/me").header("Authorization", "Bearer " + me))
+                .andExpect(jsonPath("$.premium").value(true));
         consult(me, "답장이 하루 넘게 없어요")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.summary").isNotEmpty())

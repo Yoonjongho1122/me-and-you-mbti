@@ -4,6 +4,7 @@ import com.meandyou.backend.common.ApiException;
 import com.meandyou.backend.member.domain.Member;
 import com.meandyou.backend.member.dto.MemberResponse;
 import com.meandyou.backend.member.repository.MemberRepository;
+import java.time.Clock;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,21 +14,23 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemberService {
 
     private final MemberRepository members;
+    private final Clock clock;
 
-    public MemberService(MemberRepository members) {
+    public MemberService(MemberRepository members, Clock clock) {
         this.members = members;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public MemberResponse get(Long memberId) {
-        return MemberResponse.from(load(memberId));
+        return MemberResponse.from(load(memberId), clock.instant());
     }
 
     @Transactional
     public MemberResponse changeMbti(Long memberId, String mbti) {
         Member member = load(memberId);
         member.changeMbti(mbti);
-        return MemberResponse.from(member);
+        return MemberResponse.from(member, clock.instant());
     }
 
     private Member load(Long memberId) {
