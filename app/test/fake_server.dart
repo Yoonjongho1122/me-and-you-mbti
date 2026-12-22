@@ -104,6 +104,23 @@ class FakeServer {
       return _json(201, added);
     }
 
+    final id = RegExp(r'^/relationships/(\d+)$').firstMatch(path)?.group(1);
+    if (id != null) {
+      final index = relations.indexWhere((r) => '${r['id']}' == id);
+      if (index < 0) return _problem(404, 'RELATIONSHIP_NOT_FOUND', '관계를 찾을 수 없어요');
+      if (req.method == 'DELETE') {
+        relations.removeAt(index);
+        return http.Response('', 204);
+      }
+      final old = relations[index];
+      relations[index] = {
+        ...old,
+        ...body,
+        'compatibility': old['mbti'] == body['mbti'] ? old['compatibility'] : null,
+      };
+      return _json(200, relations[index]);
+    }
+
     final relation = relations.firstWhere((r) => path.startsWith('/relationships/${r['id']}/'));
     if (path.endsWith('/compatibility')) {
       if (relation['compatibility'] == null) {

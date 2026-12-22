@@ -76,6 +76,30 @@ void main() {
     expect(state.relations.first.seen, isNull);
   });
 
+  test('관계를 수정하면 목록이 바뀌고, 별명만 바꾸면 본 점수는 남는다', () async {
+    server.signIn();
+    await state.start();
+    final first = state.relations.first;
+    await state.openCompat(first);
+
+    await state.updateRelation(first, nickname: ' 남친 ', type: first.type, mbti: first.mbti);
+    expect(state.relations.first.nickname, '남친');
+    expect(state.relations.first.seen!.score, 60);
+
+    await state.updateRelation(first, nickname: '남친', type: first.type, mbti: 'INTJ');
+    expect(state.relations.first.seen, isNull);
+  });
+
+  test('다른 기기에서 이미 지운 관계를 지워도 목록에서 사라진다', () async {
+    server.signIn();
+    await state.start();
+    server.relations.removeAt(0);
+
+    await state.deleteRelation(state.relations.first);
+
+    expect(state.relations.map((r) => r.nickname), ['베프', '팀장님']);
+  });
+
   test('늦게 도착한 새로고침이 방금 추가한 관계를 지우지 않는다', () async {
     server.signIn();
     await state.start();

@@ -114,6 +114,71 @@ void main() {
     expect(server.relations.last, containsPair('mbti', 'INTJ'));
   });
 
+  Future<void> openMenu(WidgetTester tester, String nickname, String action) async {
+    await tester.tap(find.byTooltip('$nickname 메뉴'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(action));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('관계를 수정하면 홈에 바로 보이고, 궁합 횟수는 쓰지 않는다', (tester) async {
+    await pumpApp(tester);
+    await openMenu(tester, '썸남', '수정');
+    expect(find.text('관계 수정'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '썸남'), findsOneWidget);
+    expect(find.textContaining('MBTI를 바꾸면'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), '남친');
+    await tester.tap(find.text('E'));
+    await tester.pump();
+    expect(find.textContaining('MBTI를 바꾸면'), findsOneWidget);
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('남친'), findsOneWidget);
+    expect(find.text('연애 · ESFJ'), findsOneWidget);
+    expect(find.text('1개 남음'), findsOneWidget);
+  });
+
+  testWidgets('삭제는 한 번 더 묻고, 취소하면 그대로 둔다', (tester) async {
+    await pumpApp(tester);
+    await openMenu(tester, '썸남', '삭제');
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(find.text('썸남'), findsOneWidget);
+
+    await openMenu(tester, '썸남', '삭제');
+    await tester.tap(find.widgetWithText(TextButton, '삭제'));
+    await tester.pumpAndSettle();
+    expect(find.text('썸남'), findsNothing);
+    expect(find.text('등록한 관계 2개'), findsOneWidget);
+    expect(find.text('삭제했어요'), findsOneWidget);
+  });
+
+  testWidgets('상담하던 관계를 지우면 상담 탭이 비고 다시 고르게 한다', (tester) async {
+    server.premium = true;
+    await pumpApp(tester);
+    await tester.tap(find.text('상담'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('썸남 · ISFJ'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '답장이 없어요');
+    await tester.tap(find.byTooltip('보내기'));
+    await tester.pumpAndSettle();
+    expect(find.text('셋'), findsOneWidget);
+
+    await tester.tap(find.text('홈'));
+    await tester.pumpAndSettle();
+    await openMenu(tester, '썸남', '삭제');
+    await tester.tap(find.widgetWithText(TextButton, '삭제'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('상담'));
+    await tester.pumpAndSettle();
+    expect(find.text('셋'), findsNothing);
+    expect(find.text('누구와의 고민인가요?'), findsOneWidget);
+    expect(find.text('썸남 · ISFJ'), findsNothing);
+  });
+
   testWidgets('무료는 AI 상담이 잠겨 있다', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.text('상담'));
