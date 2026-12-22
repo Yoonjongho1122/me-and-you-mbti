@@ -1,6 +1,7 @@
 package com.meandyou.backend.auth.service;
 
-import com.meandyou.backend.auth.dto.AuthRequests;
+import com.meandyou.backend.auth.dto.LoginRequest;
+import com.meandyou.backend.auth.dto.SignupRequest;
 import com.meandyou.backend.auth.dto.TokenResponse;
 import com.meandyou.backend.common.ApiException;
 import com.meandyou.backend.member.domain.Member;
@@ -26,7 +27,7 @@ public class AuthService {
     }
 
     @Transactional
-    public TokenResponse signup(AuthRequests.Signup req) {
+    public TokenResponse signup(SignupRequest req) {
         String email = normalize(req.email());
         if (members.existsByEmail(email)) {
             throw duplicateEmail();
@@ -42,7 +43,7 @@ public class AuthService {
     }
 
     @Transactional
-    public TokenResponse login(AuthRequests.Login req) {
+    public TokenResponse login(LoginRequest req) {
         Member member = members.findByEmail(normalize(req.email()))
                 .filter(m -> passwordEncoder.matches(req.password(), m.getPasswordHash()))
                 // 이메일이 없는지 비밀번호가 틀렸는지 구분해서 알려주지 않는다.

@@ -1,6 +1,8 @@
 package com.meandyou.backend.auth.controller;
 
-import com.meandyou.backend.auth.dto.AuthRequests;
+import com.meandyou.backend.auth.dto.LoginRequest;
+import com.meandyou.backend.auth.dto.RefreshRequest;
+import com.meandyou.backend.auth.dto.SignupRequest;
 import com.meandyou.backend.auth.dto.TokenResponse;
 import com.meandyou.backend.auth.service.AuthService;
 import com.meandyou.backend.auth.service.TokenService;
@@ -26,23 +28,23 @@ public class AuthController {
 
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
-    public TokenResponse signup(@Valid @RequestBody AuthRequests.Signup req) {
+    public TokenResponse signup(@Valid @RequestBody SignupRequest req) {
         return authService.signup(req);
     }
 
     @PostMapping("/login")
-    public TokenResponse login(@Valid @RequestBody AuthRequests.Login req) {
+    public TokenResponse login(@Valid @RequestBody LoginRequest req) {
         return authService.login(req);
     }
 
     @PostMapping("/refresh")
-    public TokenResponse refresh(@Valid @RequestBody AuthRequests.Refresh req) {
+    public TokenResponse refresh(@Valid @RequestBody RefreshRequest req) {
         return tokenService.rotate(req.refreshToken());
     }
 
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout(@Valid @RequestBody AuthRequests.Refresh req) {
+    public void logout(@Valid @RequestBody RefreshRequest req) {
         tokenService.revoke(req.refreshToken());
     }
 }

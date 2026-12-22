@@ -3,6 +3,8 @@ package com.meandyou.backend.compatibility.service;
 import com.meandyou.backend.common.ApiException;
 import com.meandyou.backend.compatibility.domain.CompatView;
 import com.meandyou.backend.compatibility.domain.Compatibility;
+import com.meandyou.backend.compatibility.dto.CompatibilityResult;
+import com.meandyou.backend.compatibility.dto.CompatibilityUsage;
 import com.meandyou.backend.compatibility.repository.CompatViewRepository;
 import com.meandyou.backend.member.domain.Member;
 import com.meandyou.backend.member.repository.MemberRepository;
@@ -43,22 +45,12 @@ public class CompatibilityService {
         this.clock = clock;
     }
 
-    public record Usage(int perDay, int used, int left) {
-        static Usage of(int perDay, int used) {
-            // 프리미엄이 끝난 날에는 used가 perDay보다 클 수 있다.
-            return new Usage(perDay, used, Math.max(0, perDay - used));
-        }
-    }
-
-    public record Result(String myMbti, String otherMbti, Compatibility compatibility, Usage usage) {
-    }
-
     /**
      * 궁합을 연다. 처음 보는 조합이면 오늘 횟수를 1회 쓰고, 이미 본 조합이면 횟수 없이 다시 보여준다.
      * 내 MBTI나 상대 MBTI가 바뀌면 결과가 달라지므로 새 조합으로 센다.
      */
     @Transactional
-    public Result open(Long memberId, Long relationshipId) {
+    public CompatibilityResult open(Long memberId, Long relationshipId) {
         // 동시에 여러 번 눌러도 한도를 넘지 못하게 회원 행을 먼저 잠근다.
         Member member = members.findByIdForUpdate(memberId).orElseThrow(CompatibilityService::memberNotFound);
         Relationship relationship = relationships.findByIdAndMemberId(relationshipId, memberId)
@@ -70,7 +62,7 @@ public class CompatibilityService {
         String mine = member.getMbti();
         String other = relationship.getMbti();
         LocalDate today = today(clock);
-        Usage usage = usage(member, today);
+        CompatibilityUsage usage = usage(member, today);
 
         if (!views.existsByRelationshipIdAndMyMbtiAndOtherMbti(relationshipId, mine, other)) {
             if (usage.left() == 0) {
@@ -78,13 +70,13 @@ public class CompatibilityService {
                         HttpStatus.TOO_MANY_REQUESTS, "COMPAT_LIMIT_REACHED", "오늘 볼 수 있는 궁합을 다 봤어요");
             }
             views.save(new CompatView(memberId, relationshipId, mine, other, today));
-            usage = Usage.of(usage.perDay(), usage.used() + 1);
+            usage = CompatibilityUsage.of(usage.perDay(), usage.used() + 1);
         }
-        return new Result(mine, other, Compatibility.of(mine, other), usage);
+        return new CompatibilityResult(mine, other, Compatibility.of(mine, other), usage);
     }
 
     @Transactional(readOnly = true)
-    public Usage usageToday(Long memberId) {
+    public CompatibilityUsage usageToday(Long memberId) {
         Member member = members.findById(memberId).orElseThrow(CompatibilityService::memberNotFound);
         return usage(member, today(clock));
     }
@@ -105,9 +97,9 @@ public class CompatibilityService {
                         CompatView::getRelationshipId, v -> Compatibility.of(mine.get(), v.getOtherMbti())));
     }
 
-    private Usage usage(Member member, LocalDate today) {
+    private CompatibilityUsage usage(Member member, LocalDate today) {
         int perDay = member.isPremium(clock.instant()) ? PREMIUM_PER_DAY : FREE_PER_DAY;
-        return Usage.of(perDay, views.countByMemberIdAndViewedOn(member.getId(), today));
+        return CompatibilityUsage.of(perDay, views.countByMemberIdAndViewedOn(member.getId(), today));
     }
 
     static LocalDate today(Clock clock) {
