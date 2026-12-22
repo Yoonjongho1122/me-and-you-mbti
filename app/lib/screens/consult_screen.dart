@@ -27,11 +27,27 @@ class _ConsultScreenState extends State<ConsultScreen> {
 
   final _input = TextEditingController();
   final _turns = <_Turn>[];
-  Relationship? _picked;
+  int? _pickedId;
   bool _waiting = false;
   String? _error;
 
-  Relationship? get _relation => widget.relation ?? _picked;
+  /// 고른 뒤에 홈에서 수정했을 수 있어서 항상 최신 관계를 찾아 쓴다.
+  Relationship? get _relation {
+    final id = _pickedId;
+    return widget.relation ?? (id == null ? null : AppScope.read(context).findRelation(id));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final id = _pickedId;
+    if (id != null && AppScope.of(context).findRelation(id) == null) {
+      // 상담하던 관계가 삭제됐다. 다른 관계의 상담과 섞이지 않게 비운다.
+      _pickedId = null;
+      _turns.clear();
+      _error = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -49,7 +65,7 @@ class _ConsultScreenState extends State<ConsultScreen> {
     });
     try {
       final answer = await state.consult(relation, text);
-      if (!mounted) return;
+      if (!mounted || _relation?.id != relation.id) return;
       setState(() {
         _turns.add(_Turn(question: text, answer: answer));
         _input.clear();
@@ -112,7 +128,7 @@ class _ConsultScreenState extends State<ConsultScreen> {
                 else if (r == null)
                   _RelationPicker(
                     relations: state.relations,
-                    onPick: (picked) => setState(() => _picked = picked),
+                    onPick: (picked) => setState(() => _pickedId = picked.id),
                   )
                 else if (_turns.isEmpty)
                   const Padding(
