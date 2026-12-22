@@ -74,6 +74,19 @@
 |---|---|
 | `POST /api/v1/relationships/{id}/consultations` | 상담 받기. AI가 실패하면 503 `AI_UNAVAILABLE`, 안전 정책에 걸리면 422 `CONSULT_BLOCKED` |
 
+## 구독 규칙 (서버)
+
+결제는 RevenueCat을 거친다. 서버는 앱이나 알림이 보낸 내용을 믿지 않고 RevenueCat에 지금 상태를 다시 물어본 뒤 `premium_until`을 맞춘다.
+
+| API | 내용 |
+|---|---|
+| `POST /api/v1/subscription/sync` | 구매·복원 직후 앱이 부른다. `premium`, `premiumUntil`을 돌려준다. 확인하지 못하면 503이고 기존 상태는 그대로다 |
+| `POST /api/v1/webhooks/revenuecat` | 갱신·만료·환불·계정 이동 알림. `X-RevenueCat-Webhook-Signature` 서명을 확인한다 |
+
+- 해지해도 이미 낸 기간이 끝날 때까지는 프리미엄이다. 결제가 실패하면 스토어가 준 유예 기간까지 유지한다.
+- RevenueCat에는 이메일 대신 임의로 만든 `appUserId`만 보낸다.
+- 가짜 결제(Test Store)는 `REVENUECAT_ALLOW_TEST_STORE=true`일 때만 인정한다. 배포 서버에서는 켜지 않는다.
+
 ## 아직 정할 것
 
 - 홈의 "변경"(내 MBTI 수정) 화면
