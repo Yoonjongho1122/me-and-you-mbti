@@ -1,18 +1,52 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:me_and_you_mbti/main.dart';
-import 'package:me_and_you_mbti/state/app_state.dart';
+
+import 'fake_server.dart';
 
 void main() {
-  late AppState state;
+  late FakeServer server;
 
-  Future<void> pumpApp(WidgetTester tester) async {
+  setUp(() => server = FakeServer());
+
+  Future<void> pumpApp(WidgetTester tester, {bool signedIn = true}) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    state = AppState.withSamples(clock: () => DateTime(2026, 12, 21, 10));
-    await tester.pumpWidget(MeAndYouApp(state: state));
+    if (signedIn) server.signIn();
+    await tester.pumpWidget(MeAndYouApp(state: server.state));
+    server.state.start();
+    await tester.pumpAndSettle();
   }
+
+  testWidgets('비밀번호가 틀리면 이유를 보여주고, 맞으면 홈으로 간다', (tester) async {
+    await pumpApp(tester, signedIn: false);
+    await tester.enterText(find.byKey(const Key('email')), FakeServer.email);
+    await tester.enterText(find.byKey(const Key('password')), 'wrong');
+    await tester.tap(find.text('로그인'));
+    await tester.pumpAndSettle();
+    expect(find.text('이메일 또는 비밀번호가 맞지 않아요'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('password')), FakeServer.password);
+    await tester.tap(find.text('로그인'));
+    await tester.pumpAndSettle();
+    expect(find.text('종호님, 안녕하세요'), findsOneWidget);
+  });
+
+  testWidgets('가입하면 고른 MBTI로 시작한다', (tester) async {
+    await pumpApp(tester, signedIn: false);
+    await tester.tap(find.text('처음이에요. 회원가입'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('email')), 'new@example.com');
+    await tester.enterText(find.byKey(const Key('password')), 'password1');
+    await tester.enterText(find.byKey(const Key('nickname')), '종호');
+    await tester.tap(find.text('I'));
+    await tester.pump();
+    await tester.tap(find.text('가입하고 시작하기'));
+    await tester.pumpAndSettle();
+    expect(find.text('INFP'), findsOneWidget);
+    expect(find.textContaining('아직 등록한 관계가 없어요'), findsOneWidget);
+  });
 
   testWidgets('홈에 내 MBTI, 남은 궁합, 관계 3개가 보인다', (tester) async {
     await pumpApp(tester);
@@ -41,6 +75,22 @@ void main() {
     await tester.tap(find.text('베프'));
     await tester.pumpAndSettle();
     expect(find.text('오늘 궁합을 다 봤어요'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, '프리미엄 보기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('월 1,900원으로 시작하기'));
+    await tester.pump();
+    expect(find.text('결제는 아직 준비 중이에요'), findsOneWidget);
+  });
+
+  testWidgets('카드를 빠르게 두 번 눌러도 궁합 화면은 하나만 열린다', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('썸남'));
+    await tester.tap(find.text('썸남'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('궁합 결과'), findsNothing);
   });
 
   testWidgets('관계를 추가하면 궁합 화면으로 간다', (tester) async {
@@ -59,26 +109,62 @@ void main() {
     await tester.tap(find.text('저장하고 궁합 보기'));
     await tester.pumpAndSettle();
     expect(find.text('궁합 결과'), findsOneWidget);
-    expect(find.text('챌린저'), findsOneWidget);
-    expect(state.relations, hasLength(4));
+    expect(server.relations.last, containsPair('nickname', '동기'));
+    expect(server.relations.last, containsPair('type', 'WORK'));
+    expect(server.relations.last, containsPair('mbti', 'INTJ'));
   });
 
-  testWidgets('무료는 AI 상담이 잠겨 있고, 프리미엄은 상담할 수 있다', (tester) async {
+  testWidgets('무료는 AI 상담이 잠겨 있다', (tester) async {
     await pumpApp(tester);
-
     await tester.tap(find.text('상담'));
     await tester.pumpAndSettle();
     expect(find.text('AI 상담은 프리미엄 전용이에요'), findsOneWidget);
+  });
 
-    state.setPremium(true);
+  testWidgets('AI가 실패하면 적은 내용이 남아 있고, 다시 보내면 답을 받는다', (tester) async {
+    server
+      ..premium = true
+      ..aiDown = true;
+    await pumpApp(tester);
+    await tester.tap(find.text('상담'));
     await tester.pumpAndSettle();
-    expect(find.text('무제한'), findsOneWidget);
+    expect(find.text('무제한'), findsWidgets);
 
     await tester.tap(find.text('썸남 · ISFJ'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '답장이 하루 넘게 없어요');
     await tester.tap(find.byTooltip('보내기'));
     await tester.pumpAndSettle();
-    expect(find.text('답장 추천'), findsOneWidget);
+    expect(find.text('지금은 답변을 만들지 못했어요'), findsOneWidget);
+    expect(find.text('답장이 하루 넘게 없어요'), findsOneWidget);
+
+    server.aiDown = false;
+    await tester.tap(find.byTooltip('보내기'));
+    await tester.pumpAndSettle();
+    expect(find.text('받은 상황: 답장이 하루 넘게 없어요'), findsOneWidget);
+    expect(find.text('셋'), findsOneWidget);
+  });
+
+  testWidgets('궁합 화면을 보다가 로그인이 만료되면 로그인 화면이 보인다', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('썸남'));
+    await tester.pumpAndSettle();
+    server
+      ..accessExpired = true
+      ..refreshRevoked = true;
+    server.state.refresh().ignore();
+    await tester.pumpAndSettle();
+    expect(find.text('궁합 결과'), findsNothing);
+    expect(find.text('로그인이 만료됐어요. 다시 로그인해 주세요'), findsOneWidget);
+  });
+
+  testWidgets('로그아웃하면 로그인 화면으로 간다', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip('로그아웃'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, '로그아웃'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('email')), findsOneWidget);
+    expect(server.store.tokens, isNull);
   });
 }
