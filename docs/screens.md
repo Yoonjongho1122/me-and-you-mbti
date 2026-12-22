@@ -42,6 +42,19 @@
 
 예: ENFP × ISFJ = 0 + 25 + 25 + 10 = 60점, 골드
 
+## 궁합 횟수 규칙 (서버가 막는다)
+
+- 처음 보는 조합을 열 때 1회를 쓴다. 이미 본 조합은 횟수 없이 다시 볼 수 있다.
+- 조합은 관계 + 내 MBTI + 상대 MBTI다. 어느 한쪽 MBTI를 바꾸면 새 조합이라 1회를 쓴다.
+- 관계를 지워도 오늘 쓴 횟수는 돌아오지 않는다.
+- 하루는 한국 시간 자정에 바뀐다.
+
+| API | 내용 |
+|---|---|
+| `POST /api/v1/relationships/{id}/compatibility` | 궁합 열기. 한도를 넘으면 429 `COMPAT_LIMIT_REACHED`, 내 MBTI가 없으면 409 `MY_MBTI_REQUIRED` |
+| `GET /api/v1/compatibility/usage` | 오늘 한도, 쓴 횟수, 남은 횟수 |
+| `GET /api/v1/relationships` | 이미 본 관계에는 `compatibility`(점수, 등급)가 들어 있고, 안 본 관계는 `null` |
+
 ## 아직 정할 것
 
 - AI 상담 월 100회 유지 여부
