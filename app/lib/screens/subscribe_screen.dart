@@ -48,7 +48,7 @@ class SubscribeScreen extends StatelessWidget {
                   child: _PlanCard(
                     title: '프리미엄',
                     highlighted: true,
-                    rows: [('궁합 보기', '하루 20개'), ('AI 상담', '월 100회'), ('답장 추천', '상담마다 3개')],
+                    rows: [('궁합 보기', '하루 20개'), ('AI 상담', '무제한'), ('답장 추천', '상담마다 3개')],
                   ),
                 ),
               ],
